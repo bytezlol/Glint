@@ -65,7 +65,7 @@ jobs:
           "$notes`n`n$download`n`n<!-- glint-build: $env:GLINT_BUILD -->" | Out-File notes.md -Encoding utf8
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         with:
           tagName: ${{ steps.meta.outputs.tag }}
           releaseName: Glint ${{ steps.meta.outputs.tag }}
