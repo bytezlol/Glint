@@ -94,20 +94,6 @@ button:focus, a:focus, [role="link"]:focus, [role="switch"]:focus, [tabindex]:fo
 @keyframes intro-grow { from { transform: scale(.94); } to { transform: scale(1.12); } }
 @keyframes intro-lift { 0% { opacity: 1; transform: scale(1.12); filter: blur(0); } 100% { opacity: 0; transform: scale(2.6); filter: blur(14px); } }
 
-.dj-orb { position: relative; width: 220px; height: 220px; border-radius: 50%; filter: saturate(1.2); transition: transform .8s cubic-bezier(.2,.8,.2,1); }
-.dj-orb span { position: absolute; inset: 0; border-radius: 50%; mix-blend-mode: screen; filter: blur(22px); animation: dj-spin 9s linear infinite; }
-.dj-orb span:nth-child(1) { background: radial-gradient(circle at 30% 30%, #6d5cff, transparent 62%); }
-.dj-orb span:nth-child(2) { background: radial-gradient(circle at 70% 40%, #2fd3c5, transparent 58%); animation-duration: 12s; animation-direction: reverse; }
-.dj-orb span:nth-child(3) { background: radial-gradient(circle at 50% 75%, #ff5fa2, transparent 60%); animation-duration: 15s; }
-.dj-orb::after { content: ""; position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.55), transparent 70%); filter: blur(18px); animation: dj-breathe 4s ease-in-out infinite; }
-.dj-thinking span { animation-duration: 2.4s; }
-.dj-thinking { animation: dj-pulse 1.2s ease-in-out infinite; }
-.dj-talking { animation: dj-talk .45s ease-in-out infinite alternate; }
-.dj-playing { transform: scale(.92); }
-@keyframes dj-spin { to { transform: rotate(360deg); } }
-@keyframes dj-breathe { 0%, 100% { opacity: .5; transform: scale(.9); } 50% { opacity: .9; transform: scale(1.05); } }
-@keyframes dj-pulse { 0%, 100% { transform: scale(.96); } 50% { transform: scale(1.04); } }
-@keyframes dj-talk { from { transform: scale(.98); } to { transform: scale(1.06); } }
 
 html.phone, html.phone body, html.phone #root { position: fixed; inset: 0; width: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 html.phone main, html.phone main .overflow-y-auto { overflow-x: hidden; overscroll-behavior-x: none; max-width: 100vw; }

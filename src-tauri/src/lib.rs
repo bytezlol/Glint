@@ -1,6 +1,5 @@
 mod commands;
 mod discord;
-mod dj;
 mod gate;
 #[cfg(desktop)]
 mod hotkeys;
@@ -71,7 +70,15 @@ fn desktop_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri:
             }
             open_args(app, &args);
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED).build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
         .plugin(hotkeys::plugin())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
 }
@@ -190,8 +197,6 @@ pub fn run() {
             gate::gate_check,
             gate::gate_start,
             gate::gate_invite,
-            dj::dj_plan,
-            dj::dj_voice,
             updater::update_check,
             updater::update_install,
             commands::yt_interpreter,

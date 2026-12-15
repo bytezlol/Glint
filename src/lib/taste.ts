@@ -122,16 +122,3 @@ export function shapeForTaste(seed: Track, tracks: Track[], taste: Taste): Track
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map(({ t }) => t);
 }
-
-export function describeTaste(taste: Taste): string {
-  const genres = taste.genres.map((id) => GENRES.find((g) => g.id === id)?.label).filter(Boolean);
-  const versions = taste.versions.map((id) => VERSIONS.find((v) => v.id === id)?.label);
-  return [
-    genres.length && `Favorite genres: ${genres.join(", ")}`,
-    taste.artists.length && `Favorite artists: ${taste.artists.map((a) => a.name).join(", ")}`,
-    versions.length && `Likes these versions: ${versions.join(", ")}`,
-    `Discovery: ${DISCOVERY.find((d) => d.id === taste.discovery)?.label}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}

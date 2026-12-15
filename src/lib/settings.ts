@@ -17,7 +17,7 @@ export interface DiscordLook {
 
 export const DISCORD_LOOK: DiscordLook = { status: "title", timeline: true, artwork: true, badge: true, paused: false, playButton: true, getButton: false };
 
-export type Page = "home" | "search" | "dj" | "library" | "liked" | "recent" | "local" | "discover" | "radio" | "settings" | "profile" | "admin" | "artist-studio";
+export type Page = "home" | "search" | "party" | "library" | "liked" | "recent" | "local" | "discover" | "radio" | "settings" | "profile" | "admin" | "artist-studio";
 
 export type Route =
   | { page: Page }
@@ -52,7 +52,6 @@ interface Settings {
 
   welcome: boolean;
   openPlay: "last" | "new" | "off";
-  djVoice: "male" | "female";
   taste: Taste;
   tasteAsked: boolean;
   discord: DiscordLook;
@@ -90,7 +89,6 @@ interface Settings {
         | "startEmpty"
         | "welcome"
         | "openPlay"
-        | "djVoice"
         | "taste"
         | "tasteAsked"
         | "discord"
@@ -144,7 +142,6 @@ export const useSettings = create<Settings>()(
       startEmpty: false,
       welcome: true,
       openPlay: "off",
-      djVoice: "male",
       taste: NO_TASTE,
       tasteAsked: false,
       discord: DISCORD_LOOK,
@@ -201,7 +198,6 @@ export const useSettings = create<Settings>()(
         startEmpty: s.startEmpty,
         welcome: s.welcome,
         openPlay: s.openPlay,
-        djVoice: s.djVoice,
         taste: s.taste,
         tasteAsked: s.tasteAsked,
         discord: s.discord,

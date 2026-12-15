@@ -85,6 +85,8 @@ export function switchAccount(token: string) {
   void refreshMe().catch(() => {});
 }
 
+export const partyEvents = new EventTarget();
+
 let live: AbortController | null = null;
 const BREAK = "\n\n";
 
@@ -105,6 +107,7 @@ async function listen(token: string, signal: AbortSignal) {
       const data = /^data: (.+)$/m.exec(chunk)?.[1];
       if (useAccount.getState().token !== token) return;
       if (event === "me" && data) signedIn(JSON.parse(data) as Me, token);
+      if (event === "party" && data) partyEvents.dispatchEvent(new CustomEvent("state", { detail: JSON.parse(data) }));
       if (event === "gone") return signedOut(token);
     }
   }

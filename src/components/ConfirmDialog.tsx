@@ -52,7 +52,7 @@ export function ConfirmDialog() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97 }}
             transition={{ type: "spring", bounce: 0.25, duration: 0.4 }}
-            className="w-[400px] rounded-3xl border border-white/10 bg-surface p-6 shadow-2xl shadow-black/70"
+            className="w-[min(400px,94vw)] rounded-3xl border border-white/10 bg-surface p-6 shadow-2xl shadow-black/70"
           >
             {ask.danger && (
               <span className="mb-4 grid size-11 place-items-center rounded-2xl bg-red-500/15 text-red-400">

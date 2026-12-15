@@ -12,7 +12,7 @@ import { DISCOVERY, GENRES, NO_TASTE, VERSIONS, type Taste } from "../lib/taste"
 type Artist = Taste["artists"][number];
 
 const STEPS = [
-  { title: "What do you listen to?", sub: "Pick a few genres. Glint shapes autoplay and the DJ around them." },
+  { title: "What do you listen to?", sub: "Pick a few genres. Glint shapes autoplay and My Wave around them." },
   { title: "Who are your favorites?", sub: "Choose artists you love so their sound shows up more." },
   { title: "Which versions do you like?", sub: "Autoplay will lean into these and skip the rest." },
   { title: "How adventurous are you?", sub: "Decide how much new music shows up between your favorites." },

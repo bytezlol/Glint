@@ -11,6 +11,7 @@ import { useSettings } from "./settings";
 import { media } from "./media";
 import { openYoutubeSignIn, useYoutube } from "../components/YoutubeSignIn";
 import { allowed, isBlocked } from "./blocked";
+import { buildWave } from "./wave";
 import { shapeForTaste } from "./taste";
 import { phone } from "../platform/os";
 
@@ -19,6 +20,7 @@ export type ShuffleMode = "off" | "on" | "smart";
 
 interface PlayerState {
   queue: Track[];
+  wave: boolean;
   index: number;
   playing: boolean;
   buffering: boolean;
@@ -38,6 +40,7 @@ interface PlayerState {
 
 export const usePlayer = create<PlayerState>()((_set, get) => ({
   queue: [],
+  wave: false,
   index: -1,
   playing: false,
   buffering: false,
@@ -126,22 +129,100 @@ export function getLevels() {
 
 export const getTime = () => el().currentTime;
 
+export const getRate = () => el().playbackRate;
+
+interface PartySong {
+  track: Track;
+  playing: boolean;
+  position: number;
+  rate: number;
+  received: number;
+}
+
+let previous: (Pick<PlayerState, "queue" | "index" | "shuffle" | "repeat" | "wave"> & { time: number }) | null = null;
+let following: PartySong | null = null;
+let locallyPaused = false;
+
+export function playerNotice(notice: string) {
+  set({ notice });
+  setTimeout(() => get().notice === notice && set({ notice: null }), 3500);
+}
+
+function listener() {
+  if (!previous) return false;
+  playerNotice("The party host chooses the music. Leave the party to play your own queue.");
+  return true;
+}
+
+function alignParty() {
+  if (!following || !previous || local.readyState < 1) return;
+  const { position, rate, received, playing } = following;
+  const target = position + (playing ? (performance.now() - received) * rate / 1000 : 0);
+  if (local.playbackRate !== rate) local.playbackRate = rate;
+  if (Math.abs(local.currentTime - target) > (playing ? 0.75 : 0.1))
+    local.currentTime = Math.min(target, local.duration || target);
+}
+local.addEventListener("loadedmetadata", alignParty);
+local.addEventListener("playing", alignParty);
+local.addEventListener("ratechange", alignParty);
+export function onTransportChange(fn: () => void) {
+  local.addEventListener("seeked", fn);
+  local.addEventListener("ratechange", fn);
+}
+
+export function followParty(song: PartySong | null) {
+  const { queue, index, shuffle, repeat, wave } = get();
+  const entering = !previous;
+  previous ??= { queue, index, shuffle, repeat, wave, time: getTime() };
+  const changed = entering || song?.track.id !== following?.track.id;
+  following = song;
+  if (changed) {
+    for (const a of els) a.pause();
+    waitingForSignIn = null;
+    set({ wave: false, queue: song ? [song.track] : [], index: song ? 0 : -1, shuffle: "off", repeat: "off",
+      duration: 0, buffering: false, playing: false, error: null });
+    setTime(0);
+    if (!song) return;
+    load(false);
+    local.preload = "auto";
+  }
+  if (!song) return;
+  alignParty();
+  if (!song.playing || locallyPaused) {
+    local.pause();
+    set({ buffering: false });
+  } else if (local.paused && !local.error) {
+    startAudio();
+  }
+}
+
+export function stopFollowing(promoted = false) {
+  if (!previous) return;
+  const { time, ...saved } = previous;
+  previous = following = null;
+  locallyPaused = false;
+  if (promoted) {
+    applySpeed(local);
+    set({ queue: [...get().queue] });
+    void autoplayFill();
+    return;
+  }
+  local.pause();
+  set({ ...saved, playing: false, buffering: false, error: null, duration: 0 });
+  load(false);
+  if (saved.index >= 0 && saved.queue[saved.index]?.kind !== "radio") local.currentTime = time;
+  setTime(time);
+}
+
 export function getHeardTime() {
   const a = el();
   const lag = ctx && a === local ? (ctx.outputLatency || 0) + (ctx.baseLatency || 0) : 0;
   return Math.max(0, a.currentTime - Math.min(lag, 0.5) * a.playbackRate);
 }
 
-let duck = 1;
-
-export function setDuck(v: number) {
-  duck = Math.max(0, Math.min(1, v));
-  applyVolume();
-}
-
 function applyVolume() {
   const { volume, muted } = get();
-  for (const a of els) a.volume = muted ? 0 : volume * volume * duck;
+  for (const a of els) a.volume = muted ? 0 : volume * volume;
 }
 applyVolume();
 
@@ -156,7 +237,7 @@ for (const a of els) {
     if (a !== el()) return;
 
     if (document.hidden) {
-      if (Math.floor(a.currentTime / 10) !== Math.floor(hiddenSaved / 10))
+      if (!previous && Math.floor(a.currentTime / 10) !== Math.floor(hiddenSaved / 10))
         localStorage.setItem("glint-queue-time", String(Math.round((hiddenSaved = a.currentTime))));
       return;
     }
@@ -183,11 +264,11 @@ for (const a of els) {
     if (a !== el()) return;
     const t = get().current();
     set({ playing: false, buffering: false, error: `Couldn't play “${t?.title ?? "this song"}”.` });
-    if (!t || !isStreamed(t)) return;
+    if (previous || !t || !isStreamed(t)) return;
 
     window.glint?.sources?.why(t.id).then(async (found) => {
       const why = !found || /^Neither/.test(found) ? ((await diagnose()) ?? found) : found;
-      if (get().current()?.id !== t.id) return;
+      if (previous || get().current()?.id !== t.id) return;
       if (why && /sign in/i.test(why) && useSettings.getState().ytAskSignIn && useYoutube.getState().status.state !== "signed-in") {
         waitingForSignIn = t.id;
         set({ error: null, notice: `Sign in with YouTube to play “${t.title}”. It's age-restricted.` });
@@ -202,6 +283,7 @@ for (const a of els) {
   });
   a.addEventListener("ended", () => {
     if (a !== el()) return;
+    if (previous) return;
     if (get().repeat === "one") {
       a.currentTime = 0;
       a.play();
@@ -229,7 +311,7 @@ function load(autoplay = true) {
   const src = media(t.src);
   if (a.src !== src) a.src = src;
   else if (t.kind !== "radio") a.currentTime = 0;
-  onTrackChange();
+  if (!previous) onTrackChange();
   applySpeed(a);
   setTime(0);
   set({ duration: t.duration, error: null, buffering: autoplay });
@@ -257,13 +339,21 @@ let autoplaying: string | null = null;
 async function autoplayFill() {
   const { queue, index, shuffle } = get();
   const seed = queue[index];
-  if (!seed || !isStreamed(seed) || shuffle === "smart" || !autoplayOn()) return;
+  if (previous || !seed || !isStreamed(seed) || shuffle === "smart" || !autoplayOn()) return;
   if (queue.length - index - 1 > 2 || autoplaying === seed.id) return;
   autoplaying = seed.id;
   try {
+    if (get().wave) {
+      const songs = await buildWave(queue);
+      const st = get();
+      if (previous || !st.wave || st.queue !== queue || !songs.length) return;
+      set({ queue: [...queue, ...allowed(songs)] });
+      prefetchNext();
+      return;
+    }
     const radio = await sources.radio(seed.id);
     const st = get();
-    if (st.queue[st.index]?.id !== seed.id) return;
+    if (previous || st.wave || st.queue[st.index]?.id !== seed.id) return;
     const ids = new Set(st.queue.map((t) => t.id));
 
     const titles = new Set(st.queue.map((t) => core(t.title)));
@@ -311,6 +401,15 @@ function prefetchNext() {
 }
 
 export function play() {
+  if (previous) {
+    locallyPaused = false;
+    if (!following?.playing) return playerNotice("Waiting for the party host to play.");
+    alignParty();
+  }
+  startAudio();
+}
+
+function startAudio() {
   const t = get().current();
   if (!t) return;
   if (t.kind !== "radio") {
@@ -323,12 +422,13 @@ export function play() {
 }
 
 export function pause() {
+  if (previous) locallyPaused = true;
   el().pause();
 }
 
 export function toggle() {
   if (get().playing) pause();
-  else if (!get().current()) playSomething();
+  else if (!get().current() && !previous) playSomething();
   else play();
 }
 
@@ -341,7 +441,8 @@ export function playSomething() {
   if (list.length) playTracks(list, 0, { shuffle: !recent.length });
 }
 
-export function playTracks(list: Track[], start = 0, opts: { shuffle?: boolean } = {}) {
+export function playTracks(list: Track[], start = 0, opts: { shuffle?: boolean; wave?: boolean } = {}) {
+  if (listener()) return;
   const tracks = allowed(list);
   if (tracks !== list) start = Math.max(0, tracks.indexOf(list[start]));
   if (!tracks.length) return;
@@ -358,7 +459,7 @@ export function playTracks(list: Track[], start = 0, opts: { shuffle?: boolean }
     index = 0;
   }
   setShuffle(mode);
-  set({ queue, index });
+  set({ queue, index, wave: !!opts.wave });
   load();
 }
 
@@ -402,16 +503,21 @@ const shuffled = <T>(a: T[]) => {
 };
 
 export function playAt(index: number) {
+  if (listener()) return;
   set({ index });
   load();
 }
 
 export function next(auto = false) {
+  if (previous) {
+    if (!auto) listener();
+    return;
+  }
   const { index, queue, repeat } = get();
   if (!queue.length) return playSomething();
   if (index + 1 < queue.length) set({ index: index + 1 });
   else if (get().shuffle === "smart" && queue[index]?.kind !== "radio") {
-    smartFill().then(() => get().index + 1 < get().queue.length && (set({ index: get().index + 1 }), load()));
+    smartFill().then(() => !previous && get().index + 1 < get().queue.length && (set({ index: get().index + 1 }), load()));
     return;
   } else if (repeat === "all" || !auto) set({ index: 0 });
   else {
@@ -422,6 +528,7 @@ export function next(auto = false) {
 }
 
 export function prev() {
+  if (listener()) return;
   if (!get().queue.length) return playSomething();
   if (el().currentTime > 3 && get().current()?.kind !== "radio") {
     seek(0);
@@ -433,6 +540,7 @@ export function prev() {
 }
 
 export function seek(t: number) {
+  if (listener()) return;
   const a = el();
   if (!isFinite(a.duration)) return;
   a.currentTime = Math.max(0, Math.min(t, a.duration));
@@ -451,25 +559,28 @@ export function toggleMute() {
 }
 
 export function toggleShuffle() {
+  if (listener()) return;
   const { shuffle, queue, index } = get();
-  const next: ShuffleMode = shuffle === "off" ? "on" : shuffle === "on" ? "smart" : "off";
+  const next: ShuffleMode = shuffle === "off" ? "on" : shuffle === "on" && !get().wave ? "smart" : "off";
   setShuffle(next);
   const cur = queue[index];
   if (!cur) return;
-  const mine = queue.filter((t, i) => i !== index && !t.recommended);
+  const mine = queue.filter((t, i) => i !== index && (get().wave || !t.recommended));
   if (next === "on") set({ queue: [cur, ...shuffled(mine)], index: 0 });
   else if (next === "smart") {
     set({ queue: smartOrder(cur, mine), index: 0 });
     smartFill();
-  } else set({ queue: [...queue.slice(0, index + 1), ...queue.slice(index + 1).filter((t) => !t.recommended)] });
+  } else set({ queue: [...queue.slice(0, index + 1), ...queue.slice(index + 1).filter((t) => get().wave || !t.recommended)] });
 }
 
 export function cycleRepeat() {
+  if (listener()) return;
   const order: Repeat[] = ["off", "all", "one"];
   set({ repeat: order[(order.indexOf(get().repeat) + 1) % 3] });
 }
 
 export function playNext(t: Track) {
+  if (listener()) return;
   if (isBlocked(t.id)) return;
   const { queue, index } = get();
   if (index < 0) return playTracks([t]);
@@ -479,12 +590,14 @@ export function playNext(t: Track) {
 }
 
 export function addToQueue(t: Track) {
+  if (listener()) return;
   if (isBlocked(t.id)) return;
   if (get().index < 0) return playTracks([t]);
   set({ queue: [...get().queue, t] });
 }
 
 export function removeFromQueue(i: number) {
+  if (listener()) return;
   const { queue, index } = get();
   if (i === index) return;
   set({ queue: queue.filter((_, j) => j !== i), index: i < index ? index - 1 : index });
@@ -494,9 +607,9 @@ const SAVE_KEY = "glint-queue";
 
 const TIME_KEY = "glint-queue-time";
 let saveTimer = 0;
-const saveTime = () => get().index >= 0 && localStorage.setItem(TIME_KEY, String(Math.round(el().currentTime)));
+const saveTime = () => !previous && get().index >= 0 && localStorage.setItem(TIME_KEY, String(Math.round(el().currentTime)));
 usePlayhead.subscribe((s, prev) => {
-  if (Math.floor(s.time / 10) !== Math.floor(prev.time / 10)) localStorage.setItem(TIME_KEY, String(Math.round(s.time)));
+  if (!previous && Math.floor(s.time / 10) !== Math.floor(prev.time / 10)) localStorage.setItem(TIME_KEY, String(Math.round(s.time)));
 });
 window.addEventListener("pagehide", saveTime);
 window.addEventListener("beforeunload", saveTime);
@@ -504,11 +617,12 @@ usePlayer.subscribe((s, prev) => {
   if (s.playing !== prev.playing && !s.playing) saveTime();
   if (s.queue === prev.queue && s.index === prev.index) return;
   clearTimeout(saveTimer);
+  if (previous) return;
   saveTimer = window.setTimeout(() => {
     const queue = s.queue.filter((t) => !t.ephemeral && t.kind !== "radio" && !t.src.startsWith("blob:"));
     const cur = s.queue[s.index];
     const index = cur ? queue.indexOf(cur) : -1;
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ queue: queue.slice(Math.max(0, index - 50), index + 150), index: Math.min(index, 50), time: 0 }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ wave: s.wave, queue: queue.slice(Math.max(0, index - 50), index + 150), index: Math.min(index, 50), time: 0 }));
     saveTime();
   }, 500);
 });
@@ -516,14 +630,14 @@ usePlayer.subscribe((s, prev) => {
 function restoreQueue() {
   if (useSettings.getState().startEmpty) return;
   try {
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as { queue: Track[]; index: number; time: number } | null;
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as { wave?: boolean; queue: Track[]; index: number; time: number } | null;
     if (!saved?.queue?.length || saved.index < 0 || !saved.queue[saved.index]) return;
-    set({ queue: saved.queue, index: saved.index });
+    set({ queue: saved.queue, index: saved.index, wave: !!saved.wave });
     load(false);
     const a = el();
     a.preload = "metadata";
     const at = Number(localStorage.getItem(TIME_KEY)) || saved.time;
-    a.addEventListener("loadedmetadata", () => at > 0 && at < a.duration - 2 && ((a.currentTime = at), setTime(at)), { once: true });
+    a.addEventListener("loadedmetadata", () => !previous && get().queue === saved.queue && at > 0 && at < a.duration - 2 && ((a.currentTime = at), setTime(at)), { once: true });
     setTime(at);
   } catch {}
 }

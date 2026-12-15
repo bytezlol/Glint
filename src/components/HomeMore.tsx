@@ -162,7 +162,7 @@ export function HomeMore() {
 
   return (
     <div className="relative px-12 pb-16 pt-4">
-      {online && played.length > 0 && <MyWave />}
+      {online && <MyWave />}
       {(rows.picks.length > 0 || radios.loading) && (
         <section className="mb-12">
           <Heading accent="for you">Picked</Heading>

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { GLINT_PATH } from "../components/Logo";
-import { topArtists } from "./dj";
+import { topArtists } from "./topArtists";
 import { useLibrary } from "./library";
 import { useSettings } from "./settings";
 import { sources, sourcesAvailable, toTrack } from "./sources";

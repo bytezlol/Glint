@@ -1,6 +1,8 @@
 import clsx from "clsx";
-import { Loader2, Pause, Play, Settings as SettingsIcon } from "lucide-react";
+import { Users, Loader2, Pause, Play, Settings as SettingsIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { MyWave } from "../components/MyWave";
+import { useParty } from "../lib/party";
 import { Cover } from "../components/Cover";
 import { useAccount } from "../lib/account";
 import { findArtist, knownArtist, POPULAR_ARTISTS } from "../lib/artists";
@@ -76,20 +78,18 @@ function NowCard() {
   );
 }
 
-function DjCard() {
+function PartyCard() {
   const go = useSettings((s) => s.go);
+  const room = useParty((s) => s.room);
   return (
     <button
-      onClick={() => go({ page: "dj" })}
+      onClick={() => go({ page: "party" })}
       className="mx-5 mt-3 flex w-[calc(100%-40px)] items-center gap-3 rounded-2xl bg-white/[0.05] p-3 text-left ring-1 ring-inset ring-white/[0.08]"
     >
-      <span className="size-16 shrink-0 rounded-xl bg-[radial-gradient(circle_at_30%_30%,#6d5cff,transparent_62%),radial-gradient(circle_at_70%_40%,#2fd3c5,transparent_58%),radial-gradient(circle_at_50%_75%,#ff5fa2,transparent_60%)] blur-[1px]" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[17px] font-bold">Your DJ</span>
-        <span className="block truncate text-[13px] text-white/60">Set a vibe, it plays the music</span>
-      </span>
-      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white text-black">
-        <Play className="ml-0.5 size-5 fill-current" />
+      <span className="grid size-12 place-items-center rounded-xl bg-accent/15 text-accent"><Users /></span>
+      <span>
+        <span className="block text-[17px] font-bold">Listening party</span>
+        <span className="block text-[13px] text-white/60">{room ? "In party · " + room.members.length + " listening" : "Host or join with a code"}</span>
       </span>
     </button>
   );
@@ -166,7 +166,7 @@ export function MobileHome() {
       </div>
       <div className="relative">
         {filter === "all" && <NowCard />}
-        {filter === "all" && <DjCard />}
+        {filter === "all" && <><PartyCard />{sourcesAvailable() && <div className="mx-5 mt-4"><MyWave /></div>}</>}
         {show("mixes") && mixes.length > 0 && (
           <Section title="Made for you">
             <Row>

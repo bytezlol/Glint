@@ -81,7 +81,13 @@ pub fn receive(app: &AppHandle, token: String) {
 pub fn gate_start(app: AppHandle) -> Result<()> {
     let url = url::Url::parse_with_params(
         "https://discord.com/oauth2/authorize",
-        &[("client_id", crate::discord::APP_ID), ("response_type", "token"), ("redirect_uri", REDIRECT), ("scope", "identify guilds guilds.members.read"), ("prompt", "none")],
+        &[
+            ("client_id", crate::discord::APP_ID),
+            ("response_type", "token"),
+            ("redirect_uri", REDIRECT),
+            ("scope", "identify guilds guilds.members.read"),
+            ("prompt", "none"),
+        ],
     )
     .map_err(|e| Error::msg(e.to_string()))?;
     app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| Error::msg(e.to_string()))

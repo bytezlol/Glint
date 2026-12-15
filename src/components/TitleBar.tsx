@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { openMenu, type MenuItem } from "./ContextMenu";
 import { logout, MAX_ACCOUNTS, switchAccount, useAccount, type SavedAccount } from "../lib/account";
+import { useParty } from "../lib/party";
 import { openAccount } from "./AccountDialog";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
@@ -33,6 +34,7 @@ const NAV: { page: Page; label: string }[] = [
   { page: "library", label: "Library" },
   { page: "discover", label: "Discover" },
   { page: "radio", label: "Radio" },
+  { page: "party", label: "Party" },
 ];
 
 export function TitleBar() {
@@ -41,6 +43,7 @@ export function TitleBar() {
   const goBack = useSettings((s) => s.goBack);
   const goForward = useSettings((s) => s.goForward);
   const go = useSettings((s) => s.go);
+  const inParty = useParty((s) => !!s.room);
   const sidebar = useSettings((s) => s.sidebar);
   const set = useSettings((s) => s.set);
 
@@ -106,7 +109,7 @@ export function TitleBar() {
             key={n.page}
             onClick={() => go({ page: n.page })}
             className={clsx(
-              "focus-ring relative h-9 rounded-xl px-4 text-sm font-medium transition-colors",
+              "focus-ring relative h-9 rounded-xl px-3 xl:px-4 text-sm font-medium transition-colors",
               tab === n.page ? "text-white" : "text-white/55 hover:text-white/90",
             )}
           >
@@ -118,6 +121,7 @@ export function TitleBar() {
               />
             )}
             <span className="relative">{n.label}</span>
+            {n.page === "party" && inParty && <span className="absolute right-1 top-1 size-2 rounded-full bg-accent" />}
           </button>
         ))}
       </nav>

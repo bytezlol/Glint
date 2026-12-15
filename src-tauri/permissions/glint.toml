@@ -14,8 +14,6 @@ permissions = [
   "allow-discord-set-enabled",
   "allow-discord-set-song",
   "allow-discord-status",
-  "allow-dj-plan",
-  "allow-dj-voice",
   "allow-export-save-png",
   "allow-fetch-data-url",
   "allow-gate-check",

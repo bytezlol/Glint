@@ -1,4 +1,5 @@
-import { Bot, Clock3, Compass, Eye, EyeOff, Heart, HardDrive, Home, Library, ListMusic, Plus, Radio, Search, Settings2, ShieldCheck } from "lucide-react";
+import { Users, Clock3, Compass, Eye, EyeOff, Heart, HardDrive, Home, Library, ListMusic, Plus, Radio, Search, Settings2, ShieldCheck } from "lucide-react";
+import { useParty } from "../lib/party";
 import { useAccount } from "../lib/account";
 import type { ReactNode } from "react";
 import clsx from "clsx";
@@ -11,7 +12,7 @@ import { openMenu, type MenuItem } from "./ContextMenu";
 const NAV: { page: Page; label: string; icon: ReactNode }[] = [
   { page: "home", label: "Home", icon: <Home /> },
   { page: "search", label: "Search", icon: <Search /> },
-  { page: "dj", label: "DJ", icon: <Bot /> },
+  { page: "party", label: "Listening party", icon: <Users /> },
   { page: "library", label: "Library", icon: <Library /> },
   { page: "discover", label: "Discover", icon: <Compass /> },
   { page: "radio", label: "Radio", icon: <Radio /> },
@@ -91,6 +92,7 @@ export function Sidebar() {
   const playlists = useLibrary((s) => s.playlists);
   const createPlaylist = useLibrary((s) => s.createPlaylist);
   const byId = useTrackIndex();
+  const inParty = useParty((s) => !!s.room);
   const admin = useAccount((s) => !!s.me?.admin);
 
   return (
@@ -98,6 +100,7 @@ export function Sidebar() {
       {NAV.map((n) => (
         <RailButton key={n.page} label={n.label} active={isOn(route, n.page)} onClick={() => go({ page: n.page })}>
           {n.icon}
+          {inParty && n.page === "party" && <span className="absolute right-1 top-1 size-2 rounded-full bg-accent" />}
         </RailButton>
       ))}
       {admin && (

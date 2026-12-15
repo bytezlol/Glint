@@ -8,9 +8,19 @@
 - **Radio**: start a radio from any song; with *Autoplay similar tracks* on, the queue never ends.
 - **Fallbacks**: if a song won't play on one service (age restriction, region lock, DRM-protected label releases on SoundCloud, 30-second previews), Glint plays the same recording from the other.
 
+## Listening parties
+
+Sign in, open **Party** on desktop or **Listening party** on mobile Home, and choose **Create party**. Share the ten-character invite code privately. Up to 30 people can be in a party, including the host.
+
+- Play a song from YouTube Music, SoundCloud or Glint. Each listener streams it on their device. Local files and live radio stay on the host’s device.
+- Listeners can change their own volume or pause locally. Pressing play catches up with the host. Leaving restores the listener’s previous queue, paused.
+- Use **Make host** to pass control of the current song and future picks. Only the host can remove a listener or choose **End party**. A removed listener cannot rejoin that party.
+- If the host leaves or loses their connection for about 40 seconds, the first remaining listener becomes host. The last person leaving closes the party.
+
 ## Home
 
 - A hero with what you played last and the albums, playlists and artists you come back to.
+- **My Wave** finds new songs using your playlists, likes, listening history and music taste. Choose **Familiar** for more songs by artists you know or **Fresh** for more new artists. With autoplay enabled, Glint looks for more discoveries as the queue runs low.
 - **Picked for you**: new songs from the last few artists you played.
 - **Because you played …**: songs like your latest one.
 - **From your searches**: songs from what you searched for lately.
@@ -49,7 +59,7 @@
 - **Taskbar buttons** in the preview: Like, Previous, Play/Pause, Next. Media keys work too.
 - **Start with Windows** and a **welcome back** screen that starts a song picked from your recent listening (both can be turned off in Settings → Playback).
 - **Discord**: "Listening to Glint" with the song, artist, cover and a progress bar. Friends see a *Play on Glint* button that opens the song in their Glint.
-- While Glint is minimized it only plays: the page stops updating and nothing is fetched for it.
+- While Glint is minimized, playback and party synchronization continue in the background.
 
 ## Sharing
 

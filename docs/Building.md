@@ -28,6 +28,12 @@ Glint expects the host to forward `/artist-catalog/*` to the catalog service and
 
 For local development, set `VITE_GLINT_ACCOUNT_API` and `VITE_GLINT_ARTIST_API` before starting Vite. This uses a separate account store for the preview. Set `GLINT_ACCOUNT_API` on the catalog service to the same test account origin.
 
+## Party server
+
+Run one Glint Server process with the party routes registered. The app uses authenticated POST requests under `/parties/` and the existing `/me/live` event stream. Forward the authorization header and disable proxy buffering for that stream. Parties live in memory and end on server restart. No additional database tables or API keys are needed.
+
+For a local check, point `VITE_GLINT_ACCOUNT_API` at the test server and use two different accounts. Start a song, join partway through, seek, then transfer ownership and change songs from the new host. The server tests run with `node --test test/parties.test.js` in Glint-Server.
+
 ## Build the installer
 
 ```bash

@@ -834,7 +834,7 @@ function PlaybackSection() {
       <Row title="Intro when Glint opens" hint="Show the Glint intro animation when the app starts.">
         <Toggle on={s.welcome} onChange={(v) => s.set({ welcome: v })} />
       </Row>
-      <Row title="Music taste" hint="Your genres, artists and favorite versions shape autoplay and the DJ.">
+      <Row title="Music taste" hint="Your genres, artists and favorite versions shape autoplay and My Wave.">
         <Small onClick={() => s.set({ tasteAsked: false })}>Redo setup</Small>
       </Row>
       <Row title="Play when Glint opens" hint="Keep listening to your last song, start something new you may like, or stay quiet.">
@@ -845,16 +845,6 @@ function PlaybackSection() {
             { value: "last", label: "Last song" },
             { value: "new", label: "Something new" },
             { value: "off", label: "Off" },
-          ]}
-        />
-      </Row>
-      <Row title="DJ voice" hint="The voice the AI DJ talks with before your set starts.">
-        <Segmented
-          value={s.djVoice}
-          onChange={(v) => s.set({ djVoice: v })}
-          options={[
-            { value: "male", label: "Male" },
-            { value: "female", label: "Female" },
           ]}
         />
       </Row>

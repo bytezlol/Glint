@@ -197,10 +197,6 @@ interface GlintBridge {
     quality(saver: boolean): void;
     onStatus(cb: (s: YoutubeStatus) => void): () => void;
   };
-  dj: {
-    plan(request: string, taste: string, recent: string): Promise<{ intro: string; picks: { title: string; artist: string }[] }>;
-    voice(text: string, voice: "male" | "female"): Promise<ArrayBuffer>;
-  };
   discord: {
     setSong(
       song: {

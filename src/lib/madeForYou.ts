@@ -1,4 +1,4 @@
-import { topArtists } from "./dj";
+import { topArtists } from "./topArtists";
 import { onlyWanted } from "./hidden";
 import { useLibrary } from "./library";
 import { mixCover } from "./mix";

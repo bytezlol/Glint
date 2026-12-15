@@ -5,22 +5,32 @@ import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { useLibrary } from "../lib/library";
 import { useSettings } from "../lib/settings";
-import { playWave, WAVE_DISCOVERY, waveStyles } from "../lib/wave";
+import { playTracks, playerNotice } from "../lib/player";
+import { buildWave, WAVE_DISCOVERY, waveStyles } from "../lib/wave";
 import type { Discovery } from "../lib/taste";
 
 function useStart() {
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
-    await playWave().catch(() => false);
-    setBusy(false);
+    try {
+      const songs = await buildWave();
+      if (songs.length) playTracks(songs, 0, { shuffle: false, wave: true });
+      else playerNotice("No new matches right now. Try another style or check your connection.");
+    } catch (e) {
+      playerNotice(e instanceof Error ? e.message : "Couldn’t load My Wave.");
+    } finally {
+      setBusy(false);
+    }
   };
   return { busy, start };
 }
 
 function Tune({ onClose }: { onClose(): void }) {
   const counts = useLibrary((s) => s.counts);
-  const styles = useMemo(waveStyles, [counts]);
+  const playlists = useLibrary((s) => s.playlists);
+  const liked = useLibrary((s) => s.liked);
+  const styles = useMemo(waveStyles, [counts, playlists, liked]);
   const saved = useSettings((s) => s.waveStyle);
   const taste = useSettings((s) => s.taste);
   const set = useSettings((s) => s.set);
@@ -54,7 +64,7 @@ function Tune({ onClose }: { onClose(): void }) {
         initial={{ scale: 0.96, y: 8 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.96, y: 8 }}
-        className="w-[440px] rounded-3xl bg-[#1c1c1e] p-6 shadow-2xl ring-1 ring-inset ring-white/[0.08]"
+        className="max-h-[90dvh] w-[min(440px,94vw)] overflow-y-auto rounded-3xl bg-[#1c1c1e] p-6 shadow-2xl ring-1 ring-inset ring-white/[0.08]"
       >
         <div className="mb-5 flex items-start justify-between">
           <div>
@@ -122,7 +132,7 @@ export function MyWave() {
         <br />
         <span className="text-[64px] text-accent">Wave</span>
       </h2>
-      <p className="mt-3 max-w-sm text-sm text-white/55">An endless mix of what you love and what you'll love next.</p>
+      <p className="mt-3 max-w-sm text-sm text-white/55">Discover new songs based on your playlists, likes and listening history.</p>
       <div className="mt-5 flex gap-2">
         <button
           onClick={() => void start()}

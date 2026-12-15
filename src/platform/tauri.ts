@@ -116,10 +116,6 @@ function createBridge(): GlintBridge {
       quality: (saver) => quiet(invoke("youtube_quality", { saver })),
       onStatus: (cb) => on("youtube:status", cb),
     },
-    dj: {
-      plan: (request, taste, recent) => invoke("dj_plan", { request, taste, recent }),
-      voice: (text, voice) => invoke<ArrayBuffer>("dj_voice", { text, voice }),
-    },
     discord: {
       setSong: (song) => quiet(invoke("discord_set_song", { song })),
       setEnabled: (on) => quiet(invoke("discord_set_enabled", { on })),
