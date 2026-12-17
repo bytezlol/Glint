@@ -12,6 +12,8 @@ export function media(url: string | null | undefined): string | undefined {
 
 const publicArt = /^https:\/\/(?:api\.somafm\.com|somafm\.com|lh3\.googleusercontent\.com|yt3\.googleusercontent\.com|yt3\.ggpht\.com|i\.ytimg\.com|i1\.sndcdn\.com)\//i;
 
+export const canPreload = (url: string) => publicArt.test(url) || url.startsWith("glint-media://cover/");
+
 export function artwork(url: string) {
   return served && publicArt.test(url) ? BASE + "artwork/" + encodeURIComponent(url) : media(url);
 }

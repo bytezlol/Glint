@@ -11,7 +11,8 @@ import { fmtTime, type Track } from "../lib/types";
 import { isStreamed, sources } from "../lib/sources";
 import { SaveButton } from "./SaveSheet";
 import { useBlocked } from "../lib/blocked";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { preloadArtwork } from "../lib/artwork";
 import { phone } from "../platform/os";
 
 export function TrackList({
@@ -35,6 +36,24 @@ export function TrackList({
   const [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
   const hold = useRef(0);
   const dragged = useRef(false);
+  const list = useRef<HTMLDivElement>(null);
+  const hasCovers = showCover || (phone && !compact);
+  const rowHeight = phone || showCover ? 64 : compact ? 44 : 56;
+
+  useEffect(() => {
+    if (!hasCovers || !list.current || tracks.length < 24 || typeof IntersectionObserver === "undefined") return;
+    const rows = list.current.children;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        const index = Number(entry.target.getAttribute("data-row"));
+        preloadArtwork(tracks.slice(index + 12, index + 36).map((t) => t.cover), true);
+      }
+    });
+    for (let i = 0; i + 12 < rows.length; i += 12) observer.observe(rows[i]);
+    return () => observer.disconnect();
+  }, [tracks, hasCovers]);
 
   const target = (y: number) => {
     const row = document.elementFromPoint(window.innerWidth / 2, y)?.closest<HTMLElement>("[data-row]");
@@ -70,11 +89,12 @@ export function TrackList({
   };
 
   return (
-    <div className={clsx("flex flex-col", showCover && !phone && "rounded-2xl bg-white/[0.04] p-1.5", drag && "cursor-grabbing select-none")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onClickCapture={(e) => dragged.current && e.stopPropagation()}>
+    <div ref={list} className={clsx("flex flex-col", showCover && !phone && "rounded-2xl bg-white/[0.04] p-1.5", drag && "cursor-grabbing select-none")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onClickCapture={(e) => dragged.current && e.stopPropagation()}>
       {tracks.map((t, i) => (
         <div
           key={t.id}
           data-row={i}
+          style={tracks.length > 40 ? { contentVisibility: "auto", containIntrinsicBlockSize: `auto ${rowHeight}px` } : undefined}
           onPointerDown={(e) => !phone && start(e, t.id)}
           className={clsx(
             "relative",

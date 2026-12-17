@@ -1,7 +1,8 @@
 import { go } from "./settings";
 import { groupAlbums, useLibrary, type CollectionRef } from "./library";
 import { playTracks } from "./player";
-import { sources, toTrack, warm } from "./sources";
+import { hiRes, sources, toTrack, warm } from "./sources";
+import { preloadArtwork } from "./artwork";
 import type { Track } from "./types";
 
 export type Ref = Omit<CollectionRef, "at">;
@@ -15,7 +16,18 @@ export function openRef(r: Ref) {
 }
 
 export function warmRef(r: Pick<Ref, "id" | "source">) {
-  if (r.source === "youtube" || r.source === "soundcloud") warm(`page:${r.id}`, () => sources.page(r.id));
+  if (r.source === "glint") {
+    const { playlists, remote } = useLibrary.getState();
+    const playlist = playlists.find((p) => p.id === r.id);
+    if (playlist) preloadArtwork(playlist.trackIds.slice(0, 12).map((id) => remote[id]?.cover), true);
+    return;
+  }
+  if (r.source !== "youtube" && r.source !== "soundcloud") return;
+  warm(`page:${r.id}`, async () => {
+    const page = await sources.page(r.id);
+    preloadArtwork([hiRes(page.cover), ...page.tracks.slice(0, 8).map((t) => t.cover)], true);
+    return page;
+  });
 }
 
 export async function tracksOf(r: Ref): Promise<Track[]> {

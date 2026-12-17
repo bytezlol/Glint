@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2, Play, SlidersHorizontal, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { useLibrary } from "../lib/library";
@@ -9,6 +9,7 @@ import { playTracks, playerNotice } from "../lib/player";
 import { buildWave, WAVE_DISCOVERY, waveStyles } from "../lib/wave";
 import type { Discovery } from "../lib/taste";
 import { WaveDots } from "./WaveDots";
+import { SelectionHighlight } from "./Transitions";
 
 function useStart() {
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,9 @@ function useStart() {
   return { busy, start };
 }
 
-function Tune({ onClose }: { onClose(): void }) {
+type Origin = { x: number; y: number };
+
+function Tune({ origin, onClose }: { origin: Origin; onClose(): void }) {
   const counts = useLibrary((s) => s.counts);
   const playlists = useLibrary((s) => s.playlists);
   const liked = useLibrary((s) => s.liked);
@@ -49,6 +52,7 @@ function Tune({ onClose }: { onClose(): void }) {
     <button
       key={id}
       onClick={() => setStyle(id)}
+      aria-pressed={style === id}
       className={clsx(
         "inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-bold transition",
         style === id ? "bg-white/15 text-white ring-1 ring-inset ring-white/15" : "bg-white/[0.06] text-white/70 hover:bg-white/[0.1] hover:text-white",
@@ -60,11 +64,23 @@ function Tune({ onClose }: { onClose(): void }) {
   );
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[90] grid place-items-center bg-black/60" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 z-[90] grid place-items-center bg-black/45"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") onClose();
+      }}
+    >
       <motion.div
-        initial={{ scale: 0.96, y: 8 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.96, y: 8 }}
+        initial={{ ...origin, scale: 0.18, opacity: 0 }}
+        animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+        transition={{ duration: 0.34, ease: [0.2, 0.82, 0.24, 1], opacity: { duration: 0.12 } }}
+        exit={{ ...origin, scale: 0.25, opacity: 0, transition: { duration: 0.18, ease: [0.4, 0, 0.75, 0.4] } }}
         role="dialog"
         aria-modal="true"
         aria-label="Configure My Wave"
@@ -75,7 +91,7 @@ function Tune({ onClose }: { onClose(): void }) {
             <h2 className="text-xl font-bold">Configure My Wave</h2>
             <p className="mt-1 text-sm text-white/50">Choose a style and how much new music to hear.</p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full text-white/50 hover:bg-white/[0.08] hover:text-white">
+          <button autoFocus onClick={onClose} aria-label="Close" className="focus-ring grid size-8 place-items-center rounded-full text-white/50 hover:bg-white/[0.08] hover:text-white">
             <X className="size-4" />
           </button>
         </div>
@@ -93,8 +109,10 @@ function Tune({ onClose }: { onClose(): void }) {
             <button
               key={d.id}
               onClick={() => setDiscovery(d.id)}
-              className={clsx("rounded-xl py-2 text-center transition", discovery === d.id ? "bg-white/[0.1] text-white" : "text-white/55 hover:text-white")}
+              aria-pressed={discovery === d.id}
+              className={clsx("focus-ring relative isolate rounded-xl py-2 text-center transition-colors", discovery === d.id ? "text-white" : "text-white/55 hover:text-white")}
             >
+              {discovery === d.id && <SelectionHighlight id="wave-discovery" />}
               <span className="block text-sm font-bold">{d.label}</span>
               <span className="block text-xs text-white/45">{d.hint}</span>
             </button>
@@ -120,35 +138,50 @@ function Tune({ onClose }: { onClose(): void }) {
 }
 
 export function MyWave() {
-  const [tuning, setTuning] = useState(false);
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const light = useSettings((s) => s.theme === "white");
   const { busy, start } = useStart();
   return (
-    <section className="wave-banner relative isolate mb-12 overflow-hidden rounded-3xl px-8 py-9 ring-1 ring-inset ring-white/[0.07]">
-      <WaveDots light={light} />
-      <h2 className="wave-heading text-[42px] font-extrabold leading-[1.03] tracking-[-0.06em]">
-        My
-        <br />
-        <span className="text-[70px]">Wave</span>
-      </h2>
-      <div className="mt-7 flex gap-2">
+    <section className="@container relative mb-12 py-9 md:px-8" aria-label="My Wave">
+      <div className="relative @3xl:static">
+        <h2 className="text-[44px] font-black leading-[0.9] tracking-tight">
+          My
+          <br />
+          <span className="text-[64px] text-accent">Wave</span>
+        </h2>
+        <WaveDots light={light} />
+      </div>
+      <p className="mt-3 max-w-sm text-sm text-white/55">Discover new songs based on your playlists, likes and listening history.</p>
+      <div className="mt-5 flex gap-2">
         <button
           onClick={() => void start()}
           disabled={busy}
-          className="focus-ring flex h-10 w-36 items-center justify-center gap-2 rounded-xl bg-white text-sm font-bold text-black transition hover:bg-white/90 disabled:opacity-60"
+          className="focus-ring flex h-10 w-36 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-black transition hover:brightness-110 motion-safe:hover:scale-[1.025] motion-safe:active:scale-95 disabled:opacity-60"
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4 fill-black" />}
           Play
         </button>
         <button
-          onClick={() => setTuning(true)}
+          ref={trigger}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setOrigin({ x: rect.left + rect.width / 2 - window.innerWidth / 2, y: rect.top + rect.height / 2 - window.innerHeight / 2 });
+          }}
           aria-label="Configure My Wave"
-          className="focus-ring grid h-10 w-14 place-items-center rounded-xl bg-white/[0.11] transition hover:bg-white/[0.18]"
+          aria-expanded={!!origin}
+          aria-haspopup="dialog"
+          className="focus-ring grid size-10 place-items-center rounded-xl bg-white/[0.08] transition hover:bg-white/[0.14] motion-safe:active:scale-90"
         >
           <SlidersHorizontal className="size-4" />
         </button>
       </div>
-      {createPortal(<AnimatePresence>{tuning && <Tune onClose={() => setTuning(false)} />}</AnimatePresence>, document.body)}
+      {createPortal(
+        <AnimatePresence onExitComplete={() => trigger.current?.focus({ preventScroll: true })}>
+          {origin && <Tune origin={origin} onClose={() => setOrigin(null)} />}
+        </AnimatePresence>,
+        document.body,
+      )}
     </section>
   );
 }

@@ -3,8 +3,10 @@ import { useAccount } from "../lib/account";
 import { useMemo, type ReactNode } from "react";
 import clsx from "clsx";
 import { Cover } from "./Cover";
+import { SelectionHighlight } from "./Transitions";
 import { useLibrary } from "../lib/library";
 import { gradients, playlistArt } from "../lib/collectionArt";
+import { warmRef } from "../lib/collections";
 import { sidebarPin } from "../lib/menus";
 import { useSettings, type Page, type Route } from "../lib/settings";
 import { media } from "../lib/media";
@@ -49,11 +51,12 @@ function RailButton({
       aria-current={active ? "page" : undefined}
       title={label}
       className={clsx(
-        "focus-ring relative grid size-10 shrink-0 place-items-center rounded-[10px] transition [&_svg]:size-[23px]",
-        active ? "bg-white/[0.1] text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white",
+        "focus-ring relative isolate grid size-10 shrink-0 place-items-center rounded-[10px] transition motion-safe:active:scale-95 [&_svg]:size-[23px]",
+        active ? "text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white",
         className,
       )}
     >
+      {active && <SelectionHighlight id="sidebar-active" />}
       {children}
     </button>
   );
@@ -70,9 +73,12 @@ function showHidden(): MenuItem[] {
 }
 
 function Tile({ id, label, active, onClick, children, playlist }: { id: string; label: string; active: boolean; onClick(): void; children: ReactNode; playlist?: boolean }) {
+  const warm = playlist ? () => warmRef({ id, source: "glint" }) : undefined;
   return (
     <button
       onClick={onClick}
+      onMouseEnter={warm}
+      onFocus={warm}
       onContextMenu={(e) => {
         const menu = id === "liked" ? showHidden() : hideMenu(id);
         if (playlist) menu.unshift(sidebarPin(id));

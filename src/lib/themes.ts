@@ -108,10 +108,6 @@ export function applyTheme(id: ThemeId) {
   const t = themeOf(id);
   const root = document.documentElement;
   root.dataset.theme = t.id;
-  if (t.id === "glint" || t.cover) {
-    root.removeAttribute("style");
-    return;
-  }
   const vars: Record<string, string | undefined> = {
     "--color-bg": t.bg,
     "--color-panel": t.panel,
@@ -123,8 +119,10 @@ export function applyTheme(id: ThemeId) {
     "--color-faint": t.faint,
     "--font-sans": t.font,
   };
-  root.removeAttribute("style");
-  for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
+  for (const [k, v] of Object.entries(vars)) {
+    if (v && t.id !== "glint" && !t.cover) root.style.setProperty(k, v);
+    else root.style.removeProperty(k);
+  }
 }
 
 export function initThemes() {

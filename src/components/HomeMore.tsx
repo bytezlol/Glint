@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MyWave } from "./MyWave";
+import { preloadArtwork } from "../lib/artwork";
 import { playlistArt } from "../lib/collectionArt";
 import { wanted } from "../lib/hidden";
 import { findArtist, knownArtist, POPULAR_ARTISTS } from "../lib/artists";
@@ -31,7 +32,7 @@ function PopularArtist({ name }: { name: string }) {
         seen.disconnect();
         void findArtist(name).then(setRef);
       },
-      { rootMargin: "0px 600px" },
+      { rootMargin: "900px 600px" },
     );
     seen.observe(el);
     return () => seen.disconnect();
@@ -143,6 +144,18 @@ export function HomeMore() {
     const byTop = blend([(topPage.data?.tracks ?? []).map(toTrack)], skip, 14, 99);
     return { picks, because, fromSearch, byTop };
   }, [radios.data, searched.data, topPage.data, heard]);
+
+  useEffect(() => {
+    preloadArtwork([
+      ...rows.picks.map((t) => t.cover),
+      ...topAlbums.map((a) => a.cover),
+      ...rows.because.map((t) => t.cover),
+      ...rows.fromSearch.map((t) => t.cover),
+      ...rows.byTop.map((t) => t.cover),
+      ...topArtists.map((a) => a.cover),
+      ...POPULAR_ARTISTS.slice(0, 12).map((name) => knownArtist(name)?.cover),
+    ]);
+  }, [rows, topAlbums, topArtists]);
 
   const songCards = (list: Track[], play = (_: Track, i: number) => playTracks(list, i)) =>
     list.map((t, i) => (

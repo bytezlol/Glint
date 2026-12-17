@@ -1,4 +1,6 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { MotionConfig } from "framer-motion";
+import { PageTransition } from "./components/Transitions";
+import { ArtworkWarmup } from "./components/ArtworkWarmup";
 import { PANEL_PAGES } from "./components/PlayerBar";
 import { useEffect } from "react";
 import { modKey, phone } from "./platform/os";
@@ -85,6 +87,7 @@ function DesktopApp() {
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-bg">
       <ThemeLayer />
+      <ArtworkWarmup />
       {route.page !== "home" && (
         <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(255,255,255,0.045),transparent)]" />
       )}
@@ -98,18 +101,9 @@ function DesktopApp() {
           </div>
         )}
         <main className="relative min-w-0 flex-1 overflow-hidden">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={key}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              className="absolute inset-0"
-            >
-              <Page route={route} />
-            </motion.div>
-          </AnimatePresence>
+          <PageTransition page={key}>
+            <Page route={route} />
+          </PageTransition>
         </main>
         {hasTrack && nowPanel && PANEL_PAGES.includes(route.page) && <NowPanel />}
       </div>
@@ -137,5 +131,5 @@ function DesktopApp() {
 if (phone) document.documentElement.classList.add("phone");
 
 export default function App() {
-  return phone ? <MobileApp /> : <DesktopApp />;
+  return <MotionConfig reducedMotion="user">{phone ? <MobileApp /> : <DesktopApp />}</MotionConfig>;
 }

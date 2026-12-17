@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { createPortal } from "react-dom";
 import { Select } from "../components/Select";
+import { PageTransition, SelectionHighlight } from "../components/Transitions";
 import {
   Database,
   FolderOpen,
@@ -41,6 +42,7 @@ import { GlintMark } from "../components/Logo";
 import { openYoutubeSignIn, useYoutube } from "../components/YoutubeSignIn";
 import { DISCORD_LOOK, useSettings, type DiscordLook } from "../lib/settings";
 import { DEFAULT_CUSTOM, FONTS, THEMES, themeOf, type CustomTheme } from "../lib/themes";
+import { selectTheme } from "../lib/themeTransition";
 import { ColorPicker } from "../components/ColorPicker";
 import { useLibrary } from "../lib/library";
 import { getAutoplay, setAutoplay, setOutputDevice, toggleSpatial, usePlayer } from "../lib/player";
@@ -126,7 +128,7 @@ export function Settings() {
             className="w-full bg-transparent text-sm outline-none placeholder:text-white/35"
           />
         </label>
-        <nav className="mt-4 flex-1 overflow-y-auto">
+        <motion.nav layoutScroll className="mt-4 flex-1 overflow-y-auto">
           {groups.map((g) => (
             <div key={g.group} className="mb-4">
               <p className="mb-1 px-3 text-xs font-semibold text-white/35">{g.group}</p>
@@ -134,11 +136,13 @@ export function Settings() {
                 <button
                   key={i.id}
                   onClick={() => setSection(i.id)}
+                  aria-current={section === i.id ? "page" : undefined}
                   className={clsx(
-                    "flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition [&_svg]:size-4",
-                    section === i.id ? "bg-white/[0.08] text-white" : "text-white/60 hover:bg-white/[0.04] hover:text-white",
+                    "relative isolate flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors [&_svg]:size-4",
+                    section === i.id ? "text-white" : "text-white/60 hover:bg-white/[0.04] hover:text-white",
                   )}
                 >
+                  {section === i.id && <SelectionHighlight id="settings-active" />}
                   {i.icon}
                   {i.label}
                 </button>
@@ -146,35 +150,26 @@ export function Settings() {
             </div>
           ))}
           {!groups.length && <p className="px-3 text-sm text-white/40">Nothing matches “{q}”.</p>}
-        </nav>
+        </motion.nav>
         <ProfileChip onClick={() => setSection("profile")} />
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-hidden rounded-3xl border border-white/[0.06] bg-surface">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={section}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="h-full overflow-y-auto p-7"
-          >
-            <h1 className="text-2xl font-bold tracking-[-0.02em]">{title}</h1>
-            <p className="mt-1 text-sm text-white/45">{sub}</p>
-            <div className="mt-6">
-              {section === "profile" && <ProfileSection />}
-              {section === "appearance" && <AppearanceSection />}
-              {section === "playback" && <PlaybackSection />}
-              {section === "sound" && <SoundSection />}
-              {section === "shortcuts" && <ShortcutsSection />}
-              {section === "youtube" && <YoutubeSection />}
-              {section === "discord" && <DiscordSection />}
-              {section === "storage" && <StorageSection />}
-              {section === "about" && <AboutSection />}
-            </div>
-          </motion.div>
-        </AnimatePresence>
+      <main className="relative min-w-0 flex-1 overflow-hidden rounded-3xl border border-white/[0.06] bg-surface">
+        <PageTransition page={section} className="overflow-y-auto p-7">
+          <h1 className="text-2xl font-bold tracking-[-0.02em]">{title}</h1>
+          <p className="mt-1 text-sm text-white/45">{sub}</p>
+          <div className="mt-6">
+            {section === "profile" && <ProfileSection />}
+            {section === "appearance" && <AppearanceSection />}
+            {section === "playback" && <PlaybackSection />}
+            {section === "sound" && <SoundSection />}
+            {section === "shortcuts" && <ShortcutsSection />}
+            {section === "youtube" && <YoutubeSection />}
+            {section === "discord" && <DiscordSection />}
+            {section === "storage" && <StorageSection />}
+            {section === "about" && <AboutSection />}
+          </div>
+        </PageTransition>
       </main>
     </div>
   );
@@ -640,10 +635,10 @@ function AppearanceSection() {
         {THEMES.map((t) => (
           <button
             key={t.id}
-            onClick={() => set({ theme: t.id })}
+            onClick={(event) => selectTheme(t.id, event)}
             aria-pressed={theme === t.id}
             className={clsx(
-              "focus-ring group overflow-hidden rounded-2xl text-left ring-1 ring-inset transition",
+              "focus-ring group overflow-hidden rounded-2xl text-left ring-1 ring-inset transition duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.975]",
               theme === t.id ? "ring-2 ring-white" : "ring-white/[0.08] hover:ring-white/25",
             )}
           >

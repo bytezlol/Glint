@@ -270,6 +270,55 @@ test("Radio renders cached stations on first paint and requests medium artwork",
   assert.equal(renderToStaticMarkup(createElement(view)), "Test Station");
 });
 
+test("artwork prepares two images at a time, skips duplicates and pauses when hidden", async (t) => {
+  const { preloadArtwork, artworkReady, artworkDecoded } = await load("artwork");
+  const requests = [];
+  const idle = [];
+  window.requestIdleCallback = (fn) => idle.push(fn);
+  globalThis.Image = class {
+    naturalWidth = 1024;
+    naturalHeight = 1024;
+    decode() {
+      const { promise, resolve, reject } = Promise.withResolvers();
+      requests.push({ src: this.src, priority: this.fetchPriority, resolve, reject });
+      return promise;
+    }
+  };
+  t.after(() => {
+    delete window.requestIdleCallback;
+    delete globalThis.Image;
+    delete document.hidden;
+  });
+  const urls = Array.from({ length: 6 }, (_, i) => `https://api.somafm.com/logos/${i}.png`);
+  document.hidden = true;
+  preloadArtwork([null, "https://example.com/image.jpg", urls[0], ...urls]);
+  assert.equal(idle.length, 0);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  idle.shift()();
+  assert.deepEqual(requests.map((r) => r.src), urls.slice(0, 2));
+  assert.ok(requests.every((r) => r.priority === "low"));
+  preloadArtwork([urls[0], urls[4]], true);
+  requests[0].resolve();
+  await tick();
+  idle.shift()();
+  assert.equal(requests[2].src, urls[4]);
+  assert.equal(artworkReady(urls[0]), true);
+  requests[1].reject(new Error("Unavailable"));
+  requests[2].resolve();
+  await tick();
+  assert.equal(artworkReady(urls[1]), false);
+  preloadArtwork([urls[0], urls[1]]);
+  while (idle.length) {
+    idle.shift()();
+    requests.forEach((request) => request.resolve());
+    await tick();
+  }
+  assert.equal(requests.length, 7);
+  assert.ok(urls.every(artworkReady));
+  assert.equal(urls.filter(artworkDecoded).length, 4);
+});
+
 test("prefetch and playback keep the same matching details even when the catalog is unavailable", async () => {
   const calls = [];
   window.glint = { sources: { prefetch: (...args) => calls.push(args) } };
@@ -405,9 +454,61 @@ test("numbered playlist defaults, private sidebar pins and shortcut preferences 
   assert.deepEqual(useSettings.getState().sidebarPinned, []);
 });
 
-test("My Wave draws a changing field of dots within the canvas", async () => {
+test("theme reveals use the click or keyboard origin, and the last selection wins", async (t) => {
+  const { selectTheme } = await load("themeTransition");
+  const vars = new Map();
+  const transitions = [];
+  const root = document.documentElement = {
+    dataset: {},
+    style: { setProperty: (k, v) => vars.set(k, v), removeProperty: (k) => vars.delete(k) },
+  };
+  window.innerWidth = 1000;
+  window.innerHeight = 800;
+  window.matchMedia = () => ({ matches: false });
+  document.startViewTransition = (update) => {
+    const { promise: finished, resolve } = Promise.withResolvers();
+    const transition = { update, ready: Promise.resolve(), finished, skipTransition: resolve };
+    transitions.push(transition);
+    return transition;
+  };
+  t.after(() => {
+    delete document.startViewTransition;
+    delete document.documentElement;
+    delete window.innerWidth;
+    delete window.innerHeight;
+    delete window.matchMedia;
+  });
+  const currentTarget = { getBoundingClientRect: () => ({ left: 20, top: 50, width: 80, height: 60 }) };
+  const click = { currentTarget, detail: 1, clientX: 100, clientY: 620 };
+  selectTheme("white", click);
+  transitions[0].update();
+  assert.equal(useSettings.getState().theme, "white");
+  assert.equal(vars.get("--theme-origin"), "100px 620px");
+  assert.ok(parseFloat(vars.get("--theme-radius")) >= Math.hypot(900, 620));
+  selectTheme("sunset", click);
+  selectTheme("ocean", { currentTarget, detail: 0 });
+  transitions[2].update();
+  transitions[1].update();
+  await tick();
+  assert.equal(useSettings.getState().theme, "ocean");
+  assert.equal(vars.get("--theme-origin"), "60px 80px");
+  assert.equal(root.dataset.themeReveal, "");
+  transitions[2].skipTransition();
+  await tick();
+  assert.equal(root.dataset.themeReveal, undefined);
+  assert.equal(vars.size, 0);
+  window.matchMedia = () => ({ matches: true });
+  selectTheme("rose", click);
+  assert.equal(useSettings.getState().theme, "rose");
+  assert.equal(transitions.length, 3);
+  delete document.startViewTransition;
+  selectTheme("glint", click);
+  assert.equal(useSettings.getState().theme, "glint");
+});
+
+test("My Wave responds to time and audio levels within the canvas", async () => {
   const { drawWaveDots } = await vite.ssrLoadModule("/src/components/WaveDots.tsx");
-  const frame = (time) => {
+  const frame = (time, bass, energy) => {
     const points = [];
     drawWaveDots({
       clearRect() {}, beginPath() {}, moveTo() {}, fill() {},
@@ -415,12 +516,15 @@ test("My Wave draws a changing field of dots within the canvas", async () => {
         assert.ok(radius > 0 && x > radius && x + radius < 480 && y > radius && y + radius < 252);
         points.push(radius);
       },
-    }, time);
+    }, time, bass, energy);
     return points;
   };
   const start = frame(0);
   assert.ok(start.length > 1000);
   assert.notDeepEqual(frame(1.5), start);
+  assert.notDeepEqual(frame(0, 1, 0), start);
+  assert.notDeepEqual(frame(0, 0, 1), start);
+  for (let t = 0; t < 10; t += 0.5) frame(t, 1, 1);
 });
 
 test("a paused startup keeps its position and waits for Play to fetch audio", async () => {

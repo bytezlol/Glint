@@ -35,8 +35,8 @@ export function fetchStations(): Promise<Station[]> {
     });
 }
 
-export function useStations() {
-  const { data: stations, error } = useQuery("radio:somafm:stations", fetchStations, 5 * 60_000);
+export function useStations(enabled = true) {
+  const { data: stations, error } = useQuery(enabled ? "radio:somafm:stations" : null, fetchStations, 5 * 60_000);
   return { stations, error: !!error };
 }
 

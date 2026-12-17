@@ -52,17 +52,22 @@ html[data-theme="white"] .snowflake { background: #707480; box-shadow: none; }
 html[data-theme="white"] .eq-slider::-webkit-slider-runnable-track { background: var(--color-line-strong); }
 html[data-theme="white"] .eq-slider::-webkit-slider-thumb { background: var(--color-fg); }
 
-.wave-banner {
-  color: var(--color-white);
-  background:
-    radial-gradient(ellipse 42% 72% at 48% 106%, rgb(255 255 255 / 0.14), transparent),
-    radial-gradient(ellipse 25% 52% at 73% 75%, rgb(255 255 255 / 0.08), transparent),
-    radial-gradient(ellipse 32% 55% at 4% 5%, rgb(255 255 255 / 0.05), transparent),
-    #09090a;
+html[data-theme-reveal] * { transition-duration: 0s !important; }
+html[data-theme-reveal]::view-transition { pointer-events: none; }
+html[data-theme-reveal]::view-transition-group(root),
+html[data-theme-reveal]::view-transition-old(root),
+html[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
-.wave-heading { font-family: "Unbounded Variable", var(--font-sans); }
-html[data-theme="white"] .wave-banner {
-  background: radial-gradient(ellipse 60% 100% at 62% 110%, #d2d3d7, transparent), #f6f6f7;
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme-reveal]::view-transition-new(root) {
+    animation: theme-reveal 360ms cubic-bezier(.2,.72,.25,1) both;
+  }
+}
+@keyframes theme-reveal {
+  from { clip-path: circle(0px at var(--theme-origin)); }
+  to { clip-path: circle(var(--theme-radius) at var(--theme-origin)); }
 }
 
 html, body, #root { height: 100%; }

@@ -182,13 +182,13 @@ export function SearchBox({ variant = "bar", autoFocus }: { variant?: "hero" | "
       <AnimatePresence>
         {show && (
           <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.12 }}
+            initial={{ opacity: 0, y: -5, scale: 0.975 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -3, scale: 0.985, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.19, ease: [0.2, 0.78, 0.28, 1] }}
             className={clsx(
               "absolute z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-white/10 bg-surface/95 p-2 shadow-2xl shadow-black/60 backdrop-blur-xl",
-              hero ? "inset-x-0" : "right-0 w-[440px]",
+              hero ? "inset-x-0 origin-top" : "right-0 w-[440px] origin-top-right",
             )}
           >
             {!sourcesAvailable() && <p className="p-3 text-sm text-muted">Search needs the Glint desktop app.</p>}
