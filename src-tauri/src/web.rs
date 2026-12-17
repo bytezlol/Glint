@@ -81,6 +81,19 @@ fn schedule_close(app: &AppHandle, label: &'static str) {
     }
 }
 
+struct PendingReply<'a> {
+    id: u64,
+    app: &'a AppHandle,
+    label: &'static str,
+}
+
+impl Drop for PendingReply<'_> {
+    fn drop(&mut self) {
+        PENDING.lock().remove(&self.id);
+        schedule_close(self.app, self.label);
+    }
+}
+
 pub async fn run(app: &AppHandle, page: &Page, expression: &str, timeout: Duration) -> Result<Reply> {
     if cfg!(mobile) {
         return Err(Error::msg("helper pages need a desktop window"));
@@ -89,6 +102,7 @@ pub async fn run(app: &AppHandle, page: &Page, expression: &str, timeout: Durati
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = oneshot::channel();
     PENDING.lock().insert(id, tx);
+    let _pending = PendingReply { id, app, label: page.label };
     let script = format!(
         r#"(async () => {{
   const report = (why) => {{ location.href = "/__glint?" + encodeURIComponent(why); }};
@@ -106,14 +120,8 @@ pub async fn run(app: &AppHandle, page: &Page, expression: &str, timeout: Durati
   }}
 }})();"#
     );
-    if let Err(e) = window.eval(&script) {
-        PENDING.lock().remove(&id);
-        return Err(Error::msg(e.to_string()));
-    }
-    let answer = tokio::time::timeout(timeout, rx).await;
-    PENDING.lock().remove(&id);
-    schedule_close(app, page.label);
-    match answer {
+    window.eval(&script).map_err(|e| Error::msg(e.to_string()))?;
+    match tokio::time::timeout(timeout, rx).await {
         Ok(Ok(result)) => result,
         Ok(Err(_)) => Err(Error::msg("helper page closed")),
         Err(_) => Err(Error::msg(format!("{} helper page timed out", page.label))),

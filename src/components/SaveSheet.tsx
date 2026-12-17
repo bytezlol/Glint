@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, CirclePlus, Heart, ListMusic, Plus, Search } from "lucide-react";
+import { Check, CirclePlus, Heart, Plus, Search } from "lucide-react";
+import { playlistArt } from "../lib/collectionArt";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
@@ -117,7 +118,7 @@ function Sheet({ track, at }: { track: Track; at: { x: number; y: number } }) {
   };
   const create = () => {
     const lib = useLibrary.getState();
-    lib.createPlaylist(query.trim() || `Playlist ${lib.playlists.length + 1}`, [track]);
+    lib.createPlaylist(query.trim(), [track]);
     close();
   };
 
@@ -128,15 +129,7 @@ function Sheet({ track, at }: { track: Track; at: { x: number; y: number } }) {
       sub={songs(p.trackIds.length)}
       on={picked.has(p.id)}
       onClick={() => flip(p.id)}
-      cover={
-        p.cover ? (
-          <Cover src={p.cover} seed={p.name} className="size-12 shrink-0" rounded="rounded-md" mark={false} />
-        ) : (
-          <span className="grid size-12 shrink-0 place-items-center rounded-md bg-white/[0.08]">
-            <ListMusic className="size-5 text-white/60" />
-          </span>
-        )
-      }
+      cover={<Cover src={playlistArt(p.cover)} className="size-12 shrink-0" rounded="rounded-md" />}
     />
   );
 
@@ -150,7 +143,7 @@ function Sheet({ track, at }: { track: Track; at: { x: number; y: number } }) {
         exit={{ opacity: 0, scale: 0.97, y: 4, transition: { duration: 0.12 } }}
         transition={{ type: "spring", bounce: 0.2, duration: 0.35 }}
         style={pos}
-        className="fixed z-[85] flex max-h-[min(520px,80vh)] w-80 flex-col rounded-xl border border-white/10 bg-[#1c1c1f] shadow-2xl shadow-black/70"
+        className="fixed z-[85] flex max-h-[min(520px,80vh)] w-80 flex-col rounded-xl border border-white/10 bg-popover shadow-2xl shadow-black/70"
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className="px-4 pt-4">
@@ -182,7 +175,7 @@ function Sheet({ track, at }: { track: Track; at: { x: number; y: number } }) {
             on={like}
             onClick={() => setLike((v) => !v)}
             cover={
-              <span className="grid size-12 shrink-0 place-items-center rounded-md bg-gradient-to-br from-[#3a12ff] via-[#7a6cf0] to-[#b9f2dd] text-white">
+              <span className="grid size-12 shrink-0 place-items-center rounded-md on-art bg-gradient-to-br from-[#3a12ff] via-[#7a6cf0] to-[#b9f2dd] text-white">
                 <Heart className="size-5 fill-white" strokeWidth={1.5} strokeLinejoin="round" />
               </span>
             }

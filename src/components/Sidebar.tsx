@@ -1,28 +1,27 @@
-import { Users, Clock3, Compass, Eye, EyeOff, Heart, HardDrive, Home, Library, ListMusic, Plus, Radio, Search, Settings2, ShieldCheck } from "lucide-react";
-import { useParty } from "../lib/party";
+import { CircleArrowDown, Clock3, Eye, EyeOff, Heart, HardDrive, Pin, Plus, ShieldCheck } from "lucide-react";
 import { useAccount } from "../lib/account";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import clsx from "clsx";
 import { Cover } from "./Cover";
-import { useLibrary, useTrackIndex } from "../lib/library";
+import { useLibrary } from "../lib/library";
+import { gradients, playlistArt } from "../lib/collectionArt";
+import { sidebarPin } from "../lib/menus";
 import { useSettings, type Page, type Route } from "../lib/settings";
 import { media } from "../lib/media";
 import { openMenu, type MenuItem } from "./ContextMenu";
 
-const NAV: { page: Page; label: string; icon: ReactNode }[] = [
-  { page: "home", label: "Home", icon: <Home /> },
-  { page: "search", label: "Search", icon: <Search /> },
-  { page: "party", label: "Listening party", icon: <Users /> },
-  { page: "library", label: "Library", icon: <Library /> },
-  { page: "discover", label: "Discover", icon: <Compass /> },
-  { page: "radio", label: "Radio", icon: <Radio /> },
-  { page: "settings", label: "Settings", icon: <Settings2 /> },
+const NAV: { page: Page; label: string; path: string }[] = [
+  { page: "home", label: "Home", path: "M10.4 2.4a2.5 2.5 0 0 1 3.2 0l8.9 7.4a1.4 1.4 0 0 1-.9 2.5h-1.1v7a2.7 2.7 0 0 1-2.7 2.7H6.2a2.7 2.7 0 0 1-2.7-2.7v-7H2.4a1.4 1.4 0 0 1-.9-2.5z" },
+  { page: "search", label: "Search", path: "M10.5 1.5a9 9 0 1 0 5.2 16.35l4.3 4.3a1.55 1.55 0 0 0 2.2-2.2l-4.3-4.3A9 9 0 0 0 10.5 1.5Zm0 4a1 1 0 0 0 0 2 3 3 0 0 1 3 3 1 1 0 0 0 2 0 5 5 0 0 0-5-5Z" },
+  { page: "library", label: "Library", path: "M8 3.5A3 3 0 0 1 11 1h8a3 3 0 0 1 3 3v14a1.5 1.5 0 0 1-2.4 1.2L19 19V7.5a4 4 0 0 0-4-4H8ZM3 8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v13a1.5 1.5 0 0 1-2.4 1.2L10 19l-4.6 3.2A1.5 1.5 0 0 1 3 21Z" },
+  { page: "settings", label: "Settings", path: "M10 1h4l1.2 2.5 2.3 1.3 2.8-.2 2 3.5-1.6 2.4v3l1.6 2.4-2 3.5-2.8-.2-2.3 1.3L14 23h-4l-1.2-2.5-2.3-1.3-2.8.2-2-3.5 1.6-2.4v-3L1.7 8.1l2-3.5 2.8.2 2.3-1.3ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7Z" },
 ];
 
-const PINNED: { page: Page; label: string; bg: string; icon: ReactNode }[] = [
-  { page: "liked", label: "Liked songs", bg: "bg-gradient-to-br from-[#3a12ff] via-[#7a6cf0] to-[#b9f2dd]", icon: <Heart className="fill-white" /> },
-  { page: "recent", label: "Recently played", bg: "bg-gradient-to-br from-[#c2612f] to-[#3d1a0b]", icon: <Clock3 /> },
-  { page: "local", label: "On this computer", bg: "bg-gradient-to-br from-[#1f6f78] to-[#0b2a2e]", icon: <HardDrive /> },
+const PINNED: { page: keyof typeof gradients; label: string; icon: ReactNode }[] = [
+  { page: "liked", label: "Liked songs", icon: <Heart className="fill-current" /> },
+  { page: "recent", label: "Recently played", icon: <Clock3 /> },
+  { page: "cached", label: "Cached songs", icon: <CircleArrowDown /> },
+  { page: "local", label: "On this computer", icon: <HardDrive /> },
 ];
 
 const isOn = (route: Route, page: Route["page"], id?: string) => route.page === page && (!id || ("id" in route && route.id === id));
@@ -47,10 +46,11 @@ function RailButton({
       onClick={onClick}
       onContextMenu={onContextMenu}
       aria-label={label}
+      aria-current={active ? "page" : undefined}
       title={label}
       className={clsx(
-        "focus-ring relative grid size-10 shrink-0 place-items-center rounded-xl transition [&_svg]:size-5",
-        active ? "bg-white/[0.1] text-white" : "text-white/55 hover:bg-white/[0.05] hover:text-white",
+        "focus-ring relative grid size-10 shrink-0 place-items-center rounded-[10px] transition [&_svg]:size-[23px]",
+        active ? "bg-white/[0.1] text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white",
         className,
       )}
     >
@@ -69,14 +69,19 @@ function showHidden(): MenuItem[] {
   return sidebarHidden.length ? [{ label: `Show hidden (${sidebarHidden.length})`, icon: <Eye />, run: () => set({ sidebarHidden: [] }) }] : [];
 }
 
-function Tile({ id, label, active, onClick, children }: { id: string; label: string; active: boolean; onClick(): void; children: ReactNode }) {
+function Tile({ id, label, active, onClick, children, playlist }: { id: string; label: string; active: boolean; onClick(): void; children: ReactNode; playlist?: boolean }) {
   return (
     <button
       onClick={onClick}
-      onContextMenu={(e) => openMenu(e, hideMenu(id))}
+      onContextMenu={(e) => {
+        const menu = id === "liked" ? showHidden() : hideMenu(id);
+        if (playlist) menu.unshift(sidebarPin(id));
+        if (menu.length) openMenu(e, menu);
+      }}
       aria-label={label}
+      aria-current={active ? "page" : undefined}
       title={label}
-      className={clsx("focus-ring size-10 shrink-0 overflow-hidden rounded-xl transition hover:scale-105", !active && "opacity-80 hover:opacity-100")}
+      className={clsx("focus-ring relative size-10 shrink-0 overflow-hidden rounded-[9px] transition hover:scale-105", active && "ring-2 ring-white/80")}
     >
       {children}
     </button>
@@ -89,18 +94,25 @@ export function Sidebar() {
   const avatar = useSettings((s) => s.profileAvatar);
   const name = useSettings((s) => s.profileName) || "You";
   const hidden = useSettings((s) => s.sidebarHidden);
+  const pinned = useSettings((s) => s.sidebarPinned);
+  const pinnedOnly = useSettings((s) => s.sidebarPinnedOnly);
   const playlists = useLibrary((s) => s.playlists);
   const createPlaylist = useLibrary((s) => s.createPlaylist);
-  const byId = useTrackIndex();
-  const inParty = useParty((s) => !!s.room);
   const admin = useAccount((s) => !!s.me?.admin);
+  const visible = useMemo(() => {
+    const pins = new Set(pinned);
+    const omitted = new Set(hidden);
+    return playlists
+      .filter((p) => !omitted.has(p.id) && (!pinnedOnly || pins.has(p.id)))
+      .map((p) => ({ ...p, pinned: pins.has(p.id) }))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+  }, [playlists, pinnedOnly, pinned, hidden]);
 
   return (
     <aside className="relative z-20 -mt-2 flex w-[68px] shrink-0 flex-col items-center gap-1 pb-4 pl-3">
       {NAV.map((n) => (
         <RailButton key={n.page} label={n.label} active={isOn(route, n.page)} onClick={() => go({ page: n.page })}>
-          {n.icon}
-          {inParty && n.page === "party" && <span className="absolute right-1 top-1 size-2 rounded-full bg-accent" />}
+          <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true"><path d={n.path} /></svg>
         </RailButton>
       ))}
       {admin && (
@@ -109,34 +121,24 @@ export function Sidebar() {
         </RailButton>
       )}
       <span className="my-1.5 h-px w-7 shrink-0 bg-white/10" />
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto py-1">
-        {PINNED.filter((p) => !hidden.includes(p.page)).map((p) => (
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto p-1">
+        {PINNED.filter((p) => p.page === "liked" || !hidden.includes(p.page)).map((p) => (
           <Tile key={p.page} id={p.page} label={p.label} active={isOn(route, p.page)} onClick={() => go({ page: p.page })}>
-            <span className={clsx("grid size-full place-items-center text-white [&_svg]:size-5", p.bg)}>{p.icon}</span>
+            <span className={clsx("grid size-full place-items-center bg-gradient-to-br text-[#fff] [&_svg]:size-5", gradients[p.page])}>{p.icon}</span>
           </Tile>
         ))}
-        {playlists
-          .filter((p) => !hidden.includes(p.id))
-          .map((p) => {
-            const cover = p.cover ?? p.trackIds.map((id) => byId.get(id)?.cover).find(Boolean) ?? null;
-            return (
-              <Tile key={p.id} id={p.id} label={p.name} active={isOn(route, "playlist", p.id)} onClick={() => go({ page: "playlist", id: p.id })}>
-                {cover ? (
-                  <Cover src={cover} className="size-full" rounded="" />
-                ) : (
-                  <span className="grid size-full place-items-center bg-white/[0.08] text-white/60 [&_svg]:size-5">
-                    <ListMusic />
-                  </span>
-                )}
-              </Tile>
-            );
-          })}
+        {visible.map((p) => (
+          <Tile key={p.id} playlist id={p.id} label={p.name} active={isOn(route, "playlist", p.id)} onClick={() => go({ page: "playlist", id: p.id })}>
+            <Cover src={playlistArt(p.cover)} className="size-full" rounded="" />
+            {p.pinned && <Pin aria-hidden className="absolute right-0.5 top-0.5 size-3.5 rounded-full bg-black/70 p-0.5 text-[#fff]" />}
+          </Tile>
+        ))}
         <RailButton
           label="New playlist"
           active={false}
           onContextMenu={(e) => showHidden().length && openMenu(e, showHidden())}
           onClick={() => {
-            const id = createPlaylist(`Playlist ${playlists.length + 1}`);
+            const id = createPlaylist("");
             if (id) go({ page: "playlist", id });
           }}
           className="rounded-full bg-white/[0.06]"

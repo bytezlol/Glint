@@ -19,6 +19,7 @@ permissions = [
   "allow-gate-check",
   "allow-gate-invite",
   "allow-gate-start",
+  "allow-gate-logout",
   "allow-gate-status",
   "allow-images-save",
   "allow-import-clipboard",

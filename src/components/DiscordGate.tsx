@@ -23,7 +23,11 @@ export function DiscordGate() {
   useEffect(() => {
     if (!gate) return;
     void gate.status().then(setStatus);
-    return gate.onStatus((s) => (setStatus(s), setBusy(false)));
+    return gate.onStatus((s) => {
+      if (!s.authorized && !s.verified) setSkipped(true);
+      setStatus(s);
+      setBusy(false);
+    });
   }, []);
 
   const check = async () => {
@@ -62,7 +66,7 @@ export function DiscordGate() {
               <li>
                 <button
                   onClick={() => (setBusy(true), setError(null), void gate?.start().catch((e) => (setBusy(false), setError(String(e)))))}
-                  className="flex h-14 w-full items-center gap-4 rounded-2xl bg-[#5865F2] px-4 text-left font-semibold transition hover:brightness-110"
+                  className="flex h-14 w-full items-center gap-4 rounded-2xl on-art bg-[#5865F2] px-4 text-left font-semibold transition hover:brightness-110"
                 >
                   <span className="grid size-7 place-items-center rounded-full bg-white/20 text-xs font-bold">2</span>
                   <span className="flex-1 text-sm">{status.authorized ? `Connected${status.user ? ` as ${status.user}` : ""}` : "Connect Discord"}</span>

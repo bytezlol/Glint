@@ -94,6 +94,11 @@ export async function songRadio(queue: Track[], index: number) {
   const picks = rankAutoplay(seed, related, queue, continuation);
   const name = leadArtist(seed);
   if (picks.length || !name || (seed.kind !== "youtube" && seed.kind !== "soundcloud")) return picks;
-  const results = await sources.search(name, seed.kind);
-  return rankAutoplay(seed, results.tracks.map(toTrack).filter((t) => artistNames(t).includes(name.toLowerCase())), queue);
+  const byArtist = async (source: StreamSource) => {
+    const results = await sources.search(name, source).catch(() => null);
+    const songs = results?.tracks.map(toTrack).filter((t) => artistNames(t).includes(name.toLowerCase())) ?? [];
+    return rankAutoplay(seed, songs, queue);
+  };
+  const local = await byArtist(seed.kind);
+  return local.length ? local : byArtist(seed.kind === "youtube" ? "soundcloud" : "youtube");
 }

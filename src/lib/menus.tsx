@@ -10,6 +10,8 @@ import {
   ListMinus,
   ListPlus,
   Palette,
+  Pin,
+  PinOff,
   Play,
   Plus,
   Radio,
@@ -30,7 +32,7 @@ import { openSaveSheetAt } from "../components/SaveSheet";
 import { editPlaylist } from "../components/PlaylistEditor";
 import { useLibrary } from "./library";
 import { addToQueue, playNext, playSong, playTracks } from "./player";
-import { go } from "./settings";
+import { go, useSettings } from "./settings";
 import { sharePlaylist, shareTrack, useShareDialog } from "./share";
 import type { Track } from "./types";
 import { setPageSong, useAccount } from "./account";
@@ -143,6 +145,19 @@ async function copyLink(t: Track) {
   setTimeout(() => usePlayer.getState().notice === "Link copied." && usePlayer.setState({ notice: null }), 2500);
 }
 
+export function sidebarPin(pid: string): MenuItem {
+  const { sidebarPinned, sidebarHidden, set } = useSettings.getState();
+  const pinned = sidebarPinned.includes(pid);
+  return {
+    label: pinned ? "Unpin from sidebar" : "Pin to sidebar",
+    icon: pinned ? <PinOff /> : <Pin />,
+    run: () => set({
+      sidebarPinned: pinned ? sidebarPinned.filter((id) => id !== pid) : [pid, ...sidebarPinned],
+      sidebarHidden: sidebarHidden.filter((id) => id !== pid),
+    }),
+  };
+}
+
 export function playlistMenu(pid: string, tracks: Track[]): MenuItem[] {
   const lib = useLibrary.getState();
   return [
@@ -150,6 +165,7 @@ export function playlistMenu(pid: string, tracks: Track[]): MenuItem[] {
     { label: "Shuffle", icon: <Shuffle />, run: () => playTracks(tracks, 0, { shuffle: true }) },
     { divider: true },
     { label: "Customize", icon: <Palette />, hint: "E", run: () => editPlaylist(pid) },
+      sidebarPin(pid),
     lib.playlists.find((x) => x.id === pid)?.private
       ? { label: "Make public", icon: <Globe />, run: () => lib.updatePlaylist(pid, { private: false }) }
       : { label: "Make private", icon: <Lock />, run: () => lib.updatePlaylist(pid, { private: true }) },

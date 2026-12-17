@@ -63,7 +63,7 @@ export function PlayerBar() {
 
   return (
     <div className="relative z-30">
-      <div className="relative grid h-[76px] grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] items-center gap-6 bg-black px-3 pr-4">
+      <div className="relative grid h-[76px] grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] items-center gap-6 border-t border-line bg-inverse px-3 pr-4">
         <div className="flex min-w-0 items-center gap-3" onContextMenu={(e) => t.kind !== "radio" && openMenu(e, trackMenu(t))}>
           <button onClick={() => setNowPlayingOpen(true)} className="focus-ring group relative shrink-0 rounded-xl" aria-label="Open now playing">
             <Cover src={t.cover} seed={t.album || t.title} className="size-12" rounded="rounded-lg" />
@@ -119,7 +119,7 @@ export function PlayerBar() {
               className="flex w-full max-w-[640px] items-center gap-2 text-[11px] tabular-nums text-white/60"
               label="w-10"
               hint={fmtTime}
-              fill={`linear-gradient(90deg, color-mix(in oklab, ${color} 70%, white), white)`}
+              fill={`linear-gradient(90deg, color-mix(in oklab, ${color} 70%, var(--color-white)), var(--color-white))`}
             />
           )}
         </div>
@@ -158,7 +158,7 @@ export function PlayerBar() {
   );
 }
 
-export const PANEL_PAGES = ["playlist", "liked", "mix", "item", "album", "recent", "library", "local"];
+export const PANEL_PAGES = ["playlist", "liked", "mix", "item", "album", "recent", "library", "local", "cached"];
 
 function Queue({ open, onClose }: { open: boolean; onClose(): void }) {
   const queue = usePlayer((s) => s.queue);

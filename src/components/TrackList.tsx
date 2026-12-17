@@ -153,7 +153,7 @@ function Row({
         onClick={(e) => !(e.target as HTMLElement).closest("button, a, [role=link]") && play()}
         onDoubleClick={() => !removed && useSettings.getState().doubleClick === "queue" && addToQueue(t)}
         onContextMenu={(e) => openMenu(e, trackMenu(t, { playlistId }))}
-        onMouseEnter={() => isStreamed(t) && sources.warm(t.id)}
+        onMouseEnter={() => isStreamed(t) && sources.hover(t)}
         className={clsx("group flex h-16 cursor-pointer items-center gap-3 rounded-xl px-1.5 transition", isCur ? "bg-white/[0.07]" : "hover:bg-white/[0.05]", removed && "opacity-40 grayscale")}
         title={removed ? "This song isn't available anymore" : undefined}
       >
@@ -195,7 +195,7 @@ function Row({
       onClick={(e) => !(e.target as HTMLElement).closest("button, a, [role=link]") && play()}
         onDoubleClick={() => !removed && useSettings.getState().doubleClick === "queue" && addToQueue(t)}
       onContextMenu={(e) => openMenu(e, trackMenu(t, { playlistId }))}
-      onMouseEnter={() => isStreamed(t) && sources.warm(t.id)}
+      onMouseEnter={() => isStreamed(t) && sources.hover(t)}
       className={clsx(
         "group grid cursor-pointer items-center gap-3 rounded-xl px-2 transition",
         compact ? "h-11" : "h-14",

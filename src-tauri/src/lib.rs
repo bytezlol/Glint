@@ -196,6 +196,7 @@ pub fn run() {
             gate::gate_status,
             gate::gate_check,
             gate::gate_start,
+            gate::gate_logout,
             gate::gate_invite,
             updater::update_check,
             updater::update_install,

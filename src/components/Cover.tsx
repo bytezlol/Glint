@@ -1,26 +1,28 @@
 import { useState } from "react";
 import clsx from "clsx";
-import { media } from "../lib/media";
+import { artwork, media } from "../lib/media";
 
 const seen = new Set<string>();
 
 export function Cover({ src, className, rounded = "rounded-xl" }: { src: string | null | undefined; seed?: string; className?: string; rounded?: string; mark?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
+  const [direct, setDirect] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
-  const ok = !!src && failed !== src;
-  const shown = ok && (loaded === src || seen.has(src!));
-  return ok ? (
+  const url = src && direct !== src ? artwork(src) : media(src);
+  const shown = src && (loaded === src || seen.has(src));
+  return src && failed !== src ? (
     <img
-      src={media(src!)}
+      src={url}
       alt=""
       draggable={false}
       decoding="async"
       loading="lazy"
       onLoad={() => {
-        seen.add(src!);
-        setLoaded(src!);
+        seen.add(src);
+        if (seen.size > 512) seen.delete(seen.values().next().value!);
+        setLoaded(src);
       }}
-      onError={() => setFailed(src!)}
+      onError={() => url !== media(src) ? setDirect(src) : setFailed(src)}
       className={clsx("bg-white/[0.04] object-cover transition-opacity duration-300", shown ? "opacity-100" : "opacity-0", rounded, className)}
     />
   ) : (

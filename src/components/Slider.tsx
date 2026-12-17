@@ -39,7 +39,7 @@ export function Slider({ value, max, onChange, onCommit, className, disabled, fi
       </div>
       <div className="absolute size-3 -translate-x-1/2 rounded-full bg-white opacity-0 shadow transition-opacity group-hover:opacity-100" style={{ left: `${pct}%` }} />
       {hint && hover != null && max > 0 && (
-        <span className="pointer-events-none absolute bottom-5 -translate-x-1/2 rounded-md bg-[#282828] px-2 py-1 text-[11px] font-semibold tabular-nums text-white shadow-lg" style={{ left: `${(hover / max) * 100}%` }}>
+        <span className="pointer-events-none absolute bottom-5 -translate-x-1/2 rounded-md bg-popover px-2 py-1 text-[11px] font-semibold tabular-nums text-white shadow-lg" style={{ left: `${(hover / max) * 100}%` }}>
           {hint(hover)}
         </span>
       )}

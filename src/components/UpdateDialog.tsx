@@ -39,7 +39,8 @@ function installQuietly(update: AppUpdate) {
   if (quiet) return;
   quiet = update;
   const attempt = () => {
-    if (usePlayer.getState().playing) return;
+    const { playing, buffering } = usePlayer.getState();
+    if (playing || buffering) return;
     window.clearInterval(timer);
     void window.glint?.updates.install(update.url).catch(() => (quiet = null));
   };
@@ -50,7 +51,10 @@ function installQuietly(update: AppUpdate) {
 export async function checkForUpdates(manual = false): Promise<AppUpdate | null> {
   const bridge = window.glint?.updates;
   if (!bridge) return null;
-  const update = await bridge.check().catch(() => null);
+  const update = await bridge.check().catch((err) => {
+    if (manual) throw err;
+    return null;
+  });
   if (update?.sameVersion && !manual) {
     installQuietly(update);
     return update;

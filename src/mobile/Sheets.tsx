@@ -21,7 +21,7 @@ function BottomSheet({ title, children }: { title: string; children: ReactNode }
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 34, stiffness: 380 }}
-        className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-[#1a1a1d] px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-2"
+        className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-popover px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-2"
       >
         <motion.div
           drag="y"

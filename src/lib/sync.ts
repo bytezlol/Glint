@@ -1,5 +1,6 @@
 import { report, useAccount } from "./account";
 import { reportArtistListen } from "./artistCatalog";
+import { discordAccounts } from "./discord";
 import { useLibrary } from "./library";
 import { usePlayer, usePlayhead } from "./player";
 import { monthStats, recentPlays, trackIndex } from "./profileStats";
@@ -85,18 +86,22 @@ let discordToken: string | null = null;
 let discordId: string | null = null;
 
 const sendDiscord = () => {
+  if (localStorage.getItem("glint-discord-unlinked") === "1") return;
   if (discordToken) void report("/me/discord", "POST", { token: discordToken });
-  else if (discordId) void report("/me/discord", "POST", { id: discordId });
+  else if (discordId && discordAccounts() === null) void report("/me/discord", "POST", { id: discordId });
 };
 
 async function detectDiscord() {
+  if (discordToken || discordAccounts() !== null || localStorage.getItem("glint-discord-unlinked") === "1") return;
+  const linked = await window.glint?.gate?.status().catch(() => null);
+  if (linked?.verified || linked?.authorized) return;
   const status = await window.glint?.discord?.status().catch(() => null);
-  if (status?.state !== "connected" || !status.id) return false;
-  if (status.id !== discordId) {
-    discordId = status.id;
-    sendDiscord();
+  if (status?.state !== "connected" || !status.id || status.accounts?.length > 1) {
+    if (window.glint?.discord) window.setTimeout(detectDiscord, 20_000);
+    return;
   }
-  return true;
+  discordId = status.id;
+  sendDiscord();
 }
 
 let profileTimer = 0;
@@ -127,10 +132,15 @@ export function initSync() {
     sendNow();
     sendDiscord();
   });
-  const look = window.setInterval(() => void detectDiscord().then((found) => found && window.clearInterval(look)), 20_000);
   void detectDiscord();
   window.glint?.gate?.onStatus((s) => {
+    if (!s.authorized) {
+      discordToken = discordId = null;
+      localStorage.setItem("glint-discord-unlinked", "1");
+      return;
+    }
     if (!s.token) return;
+    localStorage.removeItem("glint-discord-unlinked");
     discordToken = s.token;
     sendDiscord();
   });

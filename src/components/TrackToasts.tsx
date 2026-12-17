@@ -81,7 +81,7 @@ export function TrackToasts() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.97, transition: { duration: 0.15 } }}
             transition={{ type: "spring", bounce: 0.3, duration: 0.45 }}
-            className="max-w-md rounded-2xl border border-white/10 bg-[#161618]/90 px-4 py-2.5 text-sm font-semibold shadow-2xl shadow-black/60 backdrop-blur-xl"
+            className="max-w-md rounded-2xl border border-white/10 bg-popover/90 px-4 py-2.5 text-sm font-semibold shadow-2xl shadow-black/60 backdrop-blur-xl"
           >
             {limit.text}
           </motion.p>
@@ -106,7 +106,7 @@ function TrackToast({ note, undo }: { note: LikeNote | PlaylistNote | null; undo
           onMouseEnter={undo ? () => clearTimeout(timer) : undefined}
           onMouseLeave={undo ? () => hide(2000) : undefined}
           className={clsx(
-            "flex max-w-md items-center gap-3 rounded-2xl border border-white/10 bg-[#161618]/90 py-2 pl-2 pr-4 shadow-2xl shadow-black/60 backdrop-blur-xl",
+            "flex max-w-md items-center gap-3 rounded-2xl border border-white/10 bg-popover/90 py-2 pl-2 pr-4 shadow-2xl shadow-black/60 backdrop-blur-xl",
             undo && "pointer-events-auto",
           )}
         >

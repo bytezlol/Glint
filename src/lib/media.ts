@@ -9,3 +9,9 @@ export function media(url: string | null | undefined): string | undefined {
   if (!served || !url.startsWith(SCHEME)) return url;
   return BASE + url.slice(SCHEME.length);
 }
+
+const publicArt = /^https:\/\/(?:api\.somafm\.com|somafm\.com|lh3\.googleusercontent\.com|yt3\.googleusercontent\.com|yt3\.ggpht\.com|i\.ytimg\.com|i1\.sndcdn\.com)\//i;
+
+export function artwork(url: string) {
+  return served && publicArt.test(url) ? BASE + "artwork/" + encodeURIComponent(url) : media(url);
+}

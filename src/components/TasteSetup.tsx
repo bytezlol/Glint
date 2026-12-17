@@ -155,7 +155,7 @@ export function TasteSetup() {
   const picked = [taste.genres.length, taste.artists.length, taste.versions.length, 1][step] > 0;
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-[90] flex flex-col bg-[#0a0a0c]/95 backdrop-blur-2xl">
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-[90] flex flex-col bg-bg/95 backdrop-blur-2xl">
       <div className="flex items-center justify-between px-10 pt-8">
         <div className="flex gap-1.5">
           {STEPS.map((_, i) => (

@@ -21,6 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:ui
+      - run: node --test tests/playback.test.mjs
 
   core:
     name: Core (${{ matrix.os }})
@@ -57,3 +58,5 @@ jobs:
       - name: Tests
         working-directory: src-tauri
         run: cargo test
+      - name: Playback core
+        run: cargo test --manifest-path glint-core/Cargo.toml --lib

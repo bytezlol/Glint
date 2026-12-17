@@ -72,7 +72,7 @@ export function Tooltips() {
           className="pointer-events-none fixed z-[90]"
         >
           <div className={tip.below ? "-translate-x-1/2" : "-translate-x-1/2 -translate-y-full"}>
-            <p className="max-w-64 whitespace-nowrap rounded-lg bg-[#232326] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xl shadow-black/50 ring-1 ring-white/10">{tip.text}</p>
+            <p className="max-w-64 whitespace-nowrap rounded-lg bg-popover px-2.5 py-1.5 text-xs font-semibold text-white shadow-xl shadow-black/50 ring-1 ring-white/10">{tip.text}</p>
           </div>
         </motion.div>
       )}

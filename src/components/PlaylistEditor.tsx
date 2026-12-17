@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
 import { Cover } from "./Cover";
+import { playlistArt } from "../lib/collectionArt";
 import { useLibrary } from "../lib/library";
 import { pickImage } from "../lib/images";
 import { fontFamily, PLAYLIST_FONTS, type Playlist } from "../lib/types";
@@ -22,10 +23,6 @@ export function PlaylistEditor() {
   const playlist = useLibrary((s) => s.playlists.find((p) => p.id === id));
   const update = useLibrary((s) => s.updatePlaylist);
 
-  const fallbackCover = useLibrary((s) => {
-    const first = playlist?.trackIds.map((t) => s.remote[t] ?? s.tracks.find((x) => x.id === t)).find((t) => t?.cover);
-    return first?.cover ?? null;
-  });
   const [d, setD] = useState<Draft | null>(null);
   const close = () => useEditor.setState({ id: null });
 
@@ -72,7 +69,7 @@ export function PlaylistEditor() {
                 <X className="size-4" />
               </button>
               <div className={clsx("absolute inset-x-7 bottom-6 flex items-end gap-5", d.align === "center" && "flex-col items-center text-center")}>
-                <Cover src={d.cover ?? fallbackCover} className="size-28 shrink-0 shadow-2xl shadow-black/60" rounded="rounded-2xl" />
+                <Cover src={playlistArt(d.cover)} className="size-28 shrink-0 shadow-2xl shadow-black/60" rounded="rounded-2xl" />
                 <div className="min-w-0">
                   <p className="truncate text-[40px] font-bold leading-tight tracking-[-0.03em]" style={{ fontFamily: fontFamily(d.font) }}>
                     {d.name || "Playlist"}

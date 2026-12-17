@@ -1,11 +1,10 @@
 import { create } from "zustand";
 import { songRadio } from "./autoplay";
 import { wanted } from "./hidden";
-import { diagnose } from "./diagnose";
 import type { Track } from "./types";
 import { recommend, rememberPlayed, smartOrder } from "./smart";
 import { useLibrary } from "./library";
-import { isStreamed, sources } from "./sources";
+import { isStreamed, sources, streamQuery } from "./sources";
 import { createSpatial, type Spatial } from "./spatial";
 import { createEffects, applySpeed, onTrackChange, useFx } from "./effects";
 import { useSettings } from "./settings";
@@ -128,7 +127,7 @@ export function getLevels() {
   return { bass: b / (8 * 255), energy: e / (freq.length * 255) };
 }
 
-export const getTime = () => el().currentTime;
+export const getTime = () => resumeAt || el().currentTime;
 
 export const getRate = () => el().playbackRate;
 
@@ -228,14 +227,76 @@ function applyVolume() {
 applyVolume();
 
 let hiddenSaved = 0;
+let failedInRow = 0;
+let playRequested = false;
+let recorded = false;
+let recovering = false;
+let resumeAt = 0;
+let automatic = false;
+
+function streamUrl(t: Track, retry?: "recovery" | "restart") {
+  if (!isStreamed(t) || !t.src.startsWith("glint-media://stream/")) return media(t.src);
+  return media(`${t.src.split("?")[0]}?${streamQuery(t)}${retry ? `&${retry}=1` : ""}`);
+}
+
+async function playbackError(a: HTMLAudioElement, truncated = false) {
+  const t = get().current();
+  set({ playing: false, buffering: false });
+  if (previous || !t || !isStreamed(t) || !window.glint?.sources) {
+    set({ error: `Couldn't play “${t?.title ?? "this song"}”.` });
+    return;
+  }
+  const ticket = ++transport;
+  const active = () => !previous && ticket === transport && get().current()?.id === t.id && playRequested;
+  const why = await window.glint.sources.why(t.id).catch(() => null);
+  if (!active()) return;
+  const offline = navigator.onLine === false;
+  const transient = why && /reach|network|connection|timed out|refused|could not play/i.test(why);
+  const retry = !why || transient || truncated || (!recorded && !automatic && !/sign in/i.test(why));
+  if (!offline && !recovering && retry && t.src.startsWith("glint-media://stream/")) {
+    recovering = true;
+    resumeAt = recorded ? a.currentTime : resumeAt;
+    set({ buffering: true, error: null });
+    a.src = streamUrl(t, why && !truncated ? "restart" : "recovery");
+    applySpeed(a);
+    startAudio();
+    return;
+  }
+  if (!offline && !automatic && why && /sign in/i.test(why) && useSettings.getState().ytAskSignIn && useYoutube.getState().status.state !== "signed-in") {
+    waitingForSignIn = t.id;
+    set({ error: null, notice: `Sign in with YouTube to play “${t.title}”.` });
+    openYoutubeSignIn();
+    return;
+  }
+  const reason = offline ? "You're offline." : why ?? "No playable backup was found.";
+  if (!offline && (automatic || recorded) && ++failedInRow < 3) {
+    if (get().index + 1 >= get().queue.length) {
+      set({ buffering: true });
+      await (get().shuffle === "smart" ? smartFill() : autoplayFill());
+      if (!active()) return;
+    }
+    if (get().index + 1 < get().queue.length) {
+      playerNotice(`Skipped “${t.title}”. ${reason}`);
+      return next(true);
+    }
+  }
+  playRequested = false;
+  set({ error: `Playback stopped. ${reason} Press play to retry.`, notice: null, buffering: false });
+}
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) setTime(el().currentTime);
+  if (!document.hidden) setTime(getTime());
 });
 
 for (const a of els) {
+  a.addEventListener("loadedmetadata", () => {
+    if (a !== el() || !resumeAt) return;
+    if (resumeAt < a.duration - 1) a.currentTime = resumeAt;
+    resumeAt = 0;
+  });
   a.addEventListener("timeupdate", () => {
-    if (a !== el()) return;
+    if (a !== el() || resumeAt) return;
+    if (get().playing && a.currentTime >= 3) failedInRow = 0;
 
     if (document.hidden) {
       if (!previous && Math.floor(a.currentTime / 10) !== Math.floor(hiddenSaved / 10))
@@ -252,6 +313,13 @@ for (const a of els) {
   a.addEventListener("playing", () => {
     if (a !== el()) return;
     set({ playing: true, buffering: false, error: null });
+    const t = get().current();
+    if (!previous && !recorded && t && t.kind !== "radio") {
+      recorded = true;
+      rememberPlayed(t.id);
+      useLibrary.getState().recordPlay(t);
+      prefetchNext();
+    }
     syncPosition("playing");
   });
   a.addEventListener("pause", () => {
@@ -262,29 +330,16 @@ for (const a of els) {
   a.addEventListener("seeked", () => a === el() && syncPosition());
   a.addEventListener("waiting", () => a === el() && set({ buffering: true }));
   a.addEventListener("error", () => {
-    if (a !== el()) return;
-    const t = get().current();
-    set({ playing: false, buffering: false, error: `Couldn't play “${t?.title ?? "this song"}”.` });
-    if (previous || !t || !isStreamed(t)) return;
-
-    window.glint?.sources?.why(t.id).then(async (found) => {
-      const why = !found || /^Neither/.test(found) ? ((await diagnose()) ?? found) : found;
-      if (previous || get().current()?.id !== t.id) return;
-      if (why && /sign in/i.test(why) && useSettings.getState().ytAskSignIn && useYoutube.getState().status.state !== "signed-in") {
-        waitingForSignIn = t.id;
-        set({ error: null, notice: `Sign in with YouTube to play “${t.title}”. It's age-restricted.` });
-        openYoutubeSignIn();
-        return;
-      }
-      const notice = `Skipped “${t.title}”: ${why ?? "it couldn't be streamed."}`;
-      set({ error: null, notice });
-      setTimeout(() => get().notice === notice && set({ notice: null }), 7000);
-      setTimeout(() => get().current()?.id === t.id && next(true), 1200);
-    });
+    if (a === el() && (playRequested || previous)) void playbackError(a);
   });
   a.addEventListener("ended", () => {
-    if (a !== el()) return;
-    if (previous) return;
+    if (a !== el() || previous || !playRequested || a.error) return;
+    const t = get().current();
+    if (t && isStreamed(t) && t.src.startsWith("glint-media://stream/") &&
+        (!recorded || (t.duration > 45 && a.duration > 0 && a.duration < t.duration * 0.8))) {
+      return void playbackError(a, true);
+    }
+    failedInRow = 0;
     if (get().repeat === "one") {
       a.currentTime = 0;
       a.play();
@@ -300,37 +355,40 @@ useYoutube.subscribe(({ status }) => {
   waitingForSignIn = null;
   if (get().current()?.id !== id) return;
   set({ notice: null });
-  el().load();
   load();
 });
 
 let transport = 0;
+export const playbackRevision = () => transport;
 let autoplaying: Promise<void> | undefined;
 
-function load(autoplay = true) {
+function load(autoplay = true, auto = false) {
   transport++;
+  playRequested = autoplay;
+  recorded = false;
+  automatic = auto;
+  recovering = false;
+  resumeAt = 0;
+  waitingForSignIn = null;
   autoplaying = undefined;
   const t = get().current();
   for (const a of els) a.pause();
   if (!t) return;
   const a = el();
-  const src = media(t.src);
+  if (a === local) a.preload = autoplay || previous ? "auto" : isStreamed(t) ? "none" : "metadata";
+  const src = streamUrl(t);
   if (a.src !== src) a.src = src;
+  else if (a.error) a.load();
   else if (t.kind !== "radio") a.currentTime = 0;
   if (!previous) onTrackChange();
   applySpeed(a);
   setTime(0);
   set({ duration: t.duration, error: null, buffering: autoplay });
-  if (autoplay) play();
+  if (autoplay) startAudio();
   updateMediaSession();
   if (!autoplay) return;
-  if (t.kind !== "radio") {
-    rememberPlayed(t.id);
-    useLibrary.getState().recordPlay(t);
-  }
   smartFill();
   autoplayFill();
-  prefetchNext();
 }
 
 function autoplayFill() {
@@ -351,7 +409,7 @@ function autoplayFill() {
       }
       if (!picks.length) return;
       set({ queue: [...st.queue, ...picks] });
-      prefetchNext();
+      if (st.playing) prefetchNext();
     })
     .catch(() => {})
     .finally(() => {
@@ -377,8 +435,8 @@ function prefetchNext() {
   const { queue, index } = get();
 
   const upcoming = queue.slice(index + 1, index + 3).filter(isStreamed);
-  const download = phone ? (useSettings.getState().ytQuality === "saver" ? 0 : 1) : 2;
-  upcoming.forEach((n, i) => (i < download ? sources.prefetch(n.id) : sources.warm(n.id)));
+  const download = phone && useSettings.getState().ytQuality === "saver" ? 0 : 1;
+  upcoming.forEach((n, i) => (i < download ? sources.prefetch(n) : sources.warm(n)));
 }
 
 export function play() {
@@ -387,6 +445,15 @@ export function play() {
     if (!following?.playing) return playerNotice("Waiting for the party host to play.");
     alignParty();
   }
+  if (!previous && (el().error || get().error)) {
+    failedInRow = 0;
+    set({ notice: null });
+    return load();
+  }
+  transport++;
+  playRequested = true;
+  if (el() === local) local.preload = "auto";
+  if (!recorded) set({ buffering: true });
   startAudio();
 }
 
@@ -397,13 +464,25 @@ function startAudio() {
     ensureGraph();
     ctx?.resume();
   }
-  el()
-    .play()
-    .catch(() => set({ playing: false, buffering: false }));
+  const ticket = transport;
+  const a = el();
+  a.play().catch((e: unknown) => {
+    if (ticket !== transport || a !== el() || !playRequested) return;
+    if (e instanceof Error && e.name === "AbortError") return;
+    if (e instanceof Error && e.name === "NotAllowedError") {
+      playRequested = false;
+      set({ playing: false, buffering: false, error: "Press Play to start listening." });
+      return;
+    }
+    if (!a.error) void playbackError(a);
+  });
 }
 
 export function pause() {
   transport++;
+  playRequested = false;
+  waitingForSignIn = null;
+  set({ buffering: false });
   if (previous) locallyPaused = true;
   el().pause();
 }
@@ -428,6 +507,7 @@ export function playTracks(list: Track[], start = 0, opts: { shuffle?: boolean; 
   const tracks = allowed(list);
   if (tracks !== list) start = Math.max(0, tracks.indexOf(list[start]));
   if (!tracks.length) return;
+  failedInRow = 0;
   const cur = get().shuffle;
   const mode: ShuffleMode = opts.shuffle === false ? "off" : opts.shuffle ? (cur === "smart" ? "smart" : "on") : cur;
   const first = opts.shuffle ? tracks[Math.floor(Math.random() * tracks.length)] : tracks[start];
@@ -487,6 +567,7 @@ const shuffled = <T>(a: T[]) => {
 export function playAt(index: number) {
   if (listener()) return;
   if (!get().queue[index]) return;
+  failedInRow = 0;
   set({ index, repeat: index === get().index ? get().repeat : "off" });
   load();
 }
@@ -498,6 +579,7 @@ export async function next(auto = false) {
   }
   const { index, queue, shuffle } = get();
   if (!queue.length) return playSomething();
+  if (!auto) failedInRow = 0;
   if (!auto && get().repeat !== "off") set({ repeat: "off" });
   if (index + 1 >= queue.length) {
     const ticket = ++transport;
@@ -510,10 +592,11 @@ export async function next(auto = false) {
   else if (st.repeat === "all" || (!auto && st.queue.length > 1)) set({ index: 0 });
   else {
     if (!auto) pause();
+    playRequested = false;
     set({ playing: false });
     return;
   }
-  load();
+  load(true, auto);
 }
 
 export function prev() {
@@ -596,7 +679,7 @@ const SAVE_KEY = "glint-queue";
 
 const TIME_KEY = "glint-queue-time";
 let saveTimer = 0;
-const saveTime = () => !previous && get().index >= 0 && localStorage.setItem(TIME_KEY, String(Math.round(el().currentTime)));
+const saveTime = () => !previous && get().index >= 0 && localStorage.setItem(TIME_KEY, String(Math.round(getTime())));
 usePlayhead.subscribe((s, prev) => {
   if (!previous && Math.floor(s.time / 10) !== Math.floor(prev.time / 10)) localStorage.setItem(TIME_KEY, String(Math.round(s.time)));
 });
@@ -623,11 +706,9 @@ function restoreQueue() {
     if (!saved?.queue?.length || saved.index < 0 || !saved.queue[saved.index]) return;
     set({ queue: saved.queue, index: saved.index, wave: !!saved.wave });
     load(false);
-    const a = el();
-    a.preload = "metadata";
     const at = Number(localStorage.getItem(TIME_KEY)) || saved.time;
-    a.addEventListener("loadedmetadata", () => !previous && get().queue === saved.queue && at > 0 && at < a.duration - 2 && ((a.currentTime = at), setTime(at)), { once: true });
-    setTime(at);
+    resumeAt = at > 0 && Number.isFinite(at) ? at : 0;
+    setTime(resumeAt);
   } catch {}
 }
 restoreQueue();

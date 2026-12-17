@@ -134,13 +134,13 @@ pub fn sources_why(id: String) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn sources_warm(id: String) {
-    playback::warm(&id);
+pub fn sources_warm(id: String, query: Option<String>) {
+    playback::prepare(&id, query.as_deref().and_then(playback::Metadata::from_query), false);
 }
 
 #[tauri::command]
-pub fn sources_prefetch(id: String) {
-    playback::prefetch(&id);
+pub fn sources_prefetch(id: String, query: Option<String>) {
+    playback::prepare(&id, query.as_deref().and_then(playback::Metadata::from_query), true);
 }
 
 #[tauri::command]
@@ -164,6 +164,7 @@ pub fn cache_set(patch: cache::SettingsPatch) -> Result<()> {
 #[tauri::command]
 pub fn cache_clear(downloads_too: bool) {
     cache::clear(downloads_too);
+    let _ = std::fs::remove_dir_all(crate::paths::data("cache").join("artwork"));
 }
 
 #[tauri::command]
@@ -318,8 +319,8 @@ pub fn discord_set_song(song: Option<discord::Song>) {
 }
 
 #[tauri::command]
-pub fn discord_set_enabled(on: bool) {
-    discord::set_enabled(on);
+pub fn discord_set_enabled(on: bool, accounts: Option<Vec<String>>, reconnect: Option<bool>) {
+    discord::set_enabled(on, accounts, reconnect.unwrap_or(false));
 }
 
 #[tauri::command]

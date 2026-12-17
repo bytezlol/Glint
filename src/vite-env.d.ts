@@ -63,6 +63,12 @@ interface Imported {
   tracks: RemoteTrack[];
   missing: string[];
 }
+interface DiscordStatus {
+  state: "off" | "connecting" | "connected" | "no-discord";
+  user?: string | null;
+  id?: string | null;
+  accounts: { id: string; user: string; selected: boolean }[];
+}
 interface GateStatus {
   verified: boolean;
   authorized: boolean;
@@ -133,8 +139,8 @@ interface GlintBridge {
     search(q: string, source?: StreamSource | "all"): Promise<SearchAnswer>;
     page(id: string): Promise<RemotePage>;
     radio(id: string): Promise<RemoteTrack[]>;
-    prefetch(id: string): void;
-    warm(id: string): void;
+    prefetch(id: string, query?: string): void;
+    warm(id: string, query?: string): void;
     why(id: string): Promise<string | null>;
     track(id: string): Promise<RemoteTrack>;
     songVersion(title: string, artist: string, length: number, not: string): Promise<string | null>;
@@ -143,6 +149,7 @@ interface GlintBridge {
     status(): Promise<GateStatus>;
     check(): Promise<GateStatus>;
     start(): Promise<void>;
+    logout(): Promise<void>;
     invite(): Promise<void>;
     onStatus(cb: (s: GateStatus) => void): () => void;
   };
@@ -212,8 +219,8 @@ interface GlintBridge {
         look?: import("./lib/settings").DiscordLook;
       } | null,
     ): void;
-    setEnabled(on: boolean): void;
-    status(): Promise<{ state: "off" | "no-app-id" | "connecting" | "connected" | "no-discord"; user?: string; id?: string }>;
+    setEnabled(on: boolean, accounts: string[] | null, reconnect?: boolean): void;
+    status(): Promise<DiscordStatus>;
   };
   reveal(file: string): void;
   setThumbarIcons(icons: Record<string, string>): void;

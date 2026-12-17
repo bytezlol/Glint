@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MyWave } from "./MyWave";
+import { playlistArt } from "../lib/collectionArt";
 import { wanted } from "../lib/hidden";
 import { findArtist, knownArtist, POPULAR_ARTISTS } from "../lib/artists";
 import { coverOf, madeForYou, tracksOfMix } from "../lib/madeForYou";
@@ -155,7 +156,7 @@ export function HomeMore() {
         active={curId === t.id}
         onOpen={() => play(t, i)}
         onPlay={() => play(t, i)}
-        onHover={() => sources.warm(t.id)}
+        onHover={() => sources.hover(t)}
         menu={() => trackMenu(t)}
       />
     ));
@@ -243,7 +244,7 @@ export function HomeMore() {
           {recent.slice(0, 14).map((r) => (
             <MediaCard
               key={r.id}
-              cover={r.cover}
+              cover={r.source === "glint" ? playlistArt(r.cover) : r.cover}
               seed={r.title}
               title={r.title}
               sub={r.sub}

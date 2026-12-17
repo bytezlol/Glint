@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { GLINT_PATH } from "./Logo";
 import { useLibrary } from "../lib/library";
 import { useSettings } from "../lib/settings";
-import { play, playTracks, usePlayer } from "../lib/player";
+import { play, playbackRevision, playTracks, usePlayer } from "../lib/player";
 import { recommend } from "../lib/smart";
 import type { Track } from "../lib/types";
 
@@ -35,10 +35,12 @@ function startMusic() {
   const mode = useSettings.getState().openPlay;
   const last = usePlayer.getState().current();
   if (mode === "last" && last) play();
-  else if (mode !== "off")
+  else if (mode === "new") {
+    const revision = playbackRevision();
     void pickSongs().then((tracks) => {
-      if (tracks.length && !usePlayer.getState().playing) playTracks(tracks, 0);
+      if (tracks.length && playbackRevision() === revision) playTracks(tracks, 0);
     });
+  }
 }
 
 export function Welcome() {
@@ -49,14 +51,14 @@ export function Welcome() {
   useEffect(() => {
     if (phase !== "in") return;
     sessionStorage.setItem(SEEN, "1");
-    const skip = () => setPhase("out");
+    const skip = () => setPhase((current) => current === "in" ? "out" : current);
     const timer = setTimeout(skip, HOLD);
     window.addEventListener("keydown", skip, { once: true });
     return () => {
       clearTimeout(timer);
       window.removeEventListener("keydown", skip);
     };
-  }, []);
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== "out") return;

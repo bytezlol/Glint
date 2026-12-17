@@ -27,7 +27,7 @@ export function SoundPanel({ open, onClose }: { open: boolean; onClose(): void }
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.98 }}
           transition={{ duration: 0.15 }}
-          className="absolute bottom-12 right-0 z-50 w-[330px] origin-bottom-right rounded-3xl border border-white/10 bg-[#1a1a1d]/97 p-4 shadow-2xl shadow-black/60 backdrop-blur-xl"
+          className="absolute bottom-12 right-0 z-50 w-[330px] origin-bottom-right rounded-3xl border border-white/10 bg-popover/97 p-4 shadow-2xl shadow-black/60 backdrop-blur-xl"
         >
           <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-white/[0.05] p-1">
             {(["eq", "speed"] as const).map((t) => (
@@ -221,7 +221,7 @@ function Row({ title, hint, children }: { title: ReactNode; hint: string; childr
 function Toggle({ on, onChange }: { on: boolean; onChange(v: boolean): void }) {
   return (
     <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={clsx("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-white" : "bg-white/15")}>
-      <span className={clsx("absolute top-1 size-5 rounded-full transition-all", on ? "left-6 bg-black" : "left-1 bg-white/70")} />
+      <span className={clsx("absolute top-1 size-5 rounded-full transition-all", on ? "left-6 bg-inverse" : "left-1 bg-white/70")} />
     </button>
   );
 }

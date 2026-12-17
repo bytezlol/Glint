@@ -9,6 +9,10 @@ on:
         description: "What changed (one item per line). Ships as an update to the current version."
         required: true
         type: string
+      quiet:
+        description: "Publish this build without a Glint Discord announcement"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -28,6 +32,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,7 +41,10 @@ jobs:
         shell: pwsh
         env:
           UPDATE_NOTES: ${{ inputs.notes }}
+          QUIET_UPDATE: ${{ inputs.quiet }}
         run: |
+          $build = [long]$env:GLINT_BUILD
+          $markers = ""
           $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           $tag = "v$version"
           $download = @"
@@ -56,15 +64,28 @@ jobs:
             gh release view $tag --json tagName | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "There is no release $tag yet. Push the tag $tag first." }
             $old = (gh release view $tag --json body --jq .body) -join "`n"
-            $old = [regex]::Replace($old, "<!--\s*glint-build:\s*\d+\s*-->", "")
+            if ($LASTEXITCODE -ne 0) { throw "Cannot read the current build." }
+            $current = [regex]::Match($old, "<!--\s*glint-build:\s*(\d+)\s*-->")
+            if (!$current.Success -or $env:UPDATE_NOTES -match "glint-build:") { throw "Missing or ambiguous build number." }
+            $build = [Math]::Max($build, [long]$current.Groups[1].Value + 1)
+            if ($env:QUIET_UPDATE -eq "true") {
+              $announced = [regex]::Match($old, "glint-build:\s*(\d+)")
+              $markers = "<!-- discord-glint-build: $($announced.Groups[1].Value) -->`n"
+            }
+            $old = [regex]::Replace($old, "<!--\s*(?:discord-)?glint-build:\s*\d+\s*-->", "")
             $old = ($old -split [regex]::Escape("**Download**"))[0].Trim()
             $items = ($env:UPDATE_NOTES -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $l = $_.Trim() -replace '^[-*]\s*', ''; if ($l -match '^[^.]{1,30}:$') { "`n**$l**" } else { "- $l" } }) -join "`n"
             $date = Get-Date -Format "d MMM yyyy"
             $notes = "### Update · $date`n$items`n`n$old"
           }
-          "$notes`n`n$download`n`n<!-- glint-build: $env:GLINT_BUILD -->" | Out-File notes.md -Encoding utf8
+          $body = "$notes`n`n$download`n`n$markers<!-- glint-build: $build -->"
+          if ($env:QUIET_UPDATE -eq "true" -and [regex]::Match($body, "glint-build:\s*(\d+)").Groups[1].Value -ne $announced.Groups[1].Value) {
+            throw "Discord announcement build changed."
+          }
+          $body | Out-File notes.md -Encoding utf8
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+          "build=$build" >> $env:GITHUB_OUTPUT
 
       - uses: actions/upload-artifact@v4
         with:
@@ -93,6 +114,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       APPIMAGE_EXTRACT_AND_RUN: 1
+      GLINT_BUILD: ${{ needs.prepare.outputs.build }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -117,10 +139,9 @@ jobs:
       - run: npm ci
       - run: npx tauri build ${{ matrix.args }}
 
-      - name: Upload
+      - name: Collect packages
         shell: bash
         run: |
-          tag="${{ needs.prepare.outputs.tag }}"
           version="${{ needs.prepare.outputs.version }}"
           out="${{ matrix.out }}"
           case "${{ matrix.name }}" in
@@ -130,8 +151,14 @@ jobs:
               files=("$out"/dmg/*.dmg "Glint_${version}_universal.app.tar.gz") ;;
             Linux) files=("$out"/appimage/*.AppImage "$out"/deb/*.deb "$out"/rpm/*.rpm) ;;
           esac
-          ls -la "${files[@]}"
-          gh release upload "$tag" "${files[@]}" --clobber
+          mkdir packages
+          cp "${files[@]}" packages/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.name }}
+          path: packages/
+          if-no-files-found: error
+          compression-level: 0
 
   publish:
     name: Publish
@@ -142,4 +169,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: notes
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - run: gh release upload "${{ needs.prepare.outputs.tag }}" packages/* --clobber
       - run: gh release edit "${{ needs.prepare.outputs.tag }}" --notes-file notes.md --draft=false --latest

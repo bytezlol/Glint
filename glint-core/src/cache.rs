@@ -90,7 +90,7 @@ pub fn get(id: &str) -> Option<Cached> {
     let mut s = STATE.lock();
     let entry = s.index.get_mut(id)?;
     let path = dir().join(&entry.file);
-    if !path.exists() {
+    if !path.metadata().is_ok_and(|m| m.is_file() && m.len() == entry.size && m.len() > 0) {
         s.index.remove(id);
         save(&s);
         return None;
@@ -109,12 +109,17 @@ fn total(s: &State, pinned: bool) -> u64 {
     s.index.values().filter(|e| e.pinned == pinned).map(|e| e.size).sum()
 }
 
-fn real_mp3(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"ID3") || (bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 && bytes[1] & 0x06 != 0)
+pub fn audio_header(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"ID3")
+        || matches!(bytes, [0xff, b, ..] if b & 0xe0 == 0xe0)
+        || bytes.starts_with(b"OggS")
+        || bytes.starts_with(b"fLaC")
+        || bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
+        || matches!(bytes.get(4..8), Some(b"ftyp" | b"styp" | b"moov" | b"moof"))
 }
 
 pub fn put(id: &str, bytes: &[u8], mime: &str, pinned: bool) -> Result<()> {
-    if bytes.len() < 10_000 || (mime.starts_with("audio/mpeg") && !real_mp3(bytes)) {
+    if bytes.len() < 10_000 || !audio_header(bytes) {
         return Ok(());
     }
     let mut s = STATE.lock();

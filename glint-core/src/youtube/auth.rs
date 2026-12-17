@@ -139,7 +139,6 @@ pub async fn restore() {
     let Some(refresh) = serde_json::from_slice::<Value>(&plain).ok().and_then(|v| v["refreshToken"].as_str().map(str::to_owned)) else { return };
     *TOKENS.lock() = Some(Tokens { access: String::new(), refresh, kind: "Bearer".into(), expires: Instant::now() });
     set_status(Status::SignedIn { name: None, photo: None });
-    let _ = authorization().await;
     load_profile().await;
 }
 
@@ -212,6 +211,8 @@ pub fn sign_out() {
 }
 
 pub async fn authorization() -> Result<Option<String>> {
+    static REFRESH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = REFRESH.lock().await;
     let refresh = {
         let t = TOKENS.lock();
         let Some(t) = t.as_ref() else { return Ok(None) };
@@ -222,13 +223,19 @@ pub async fn authorization() -> Result<Option<String>> {
     };
     let c = oauth_client().await?;
     let grant = json!({ "client_id": c.id, "client_secret": c.secret, "refresh_token": refresh, "grant_type": "refresh_token" });
-    match token_request(grant, Some(&refresh)).await {
+    let result = token_request(grant, Some(&refresh)).await;
+    let mut current = TOKENS.lock();
+    if current.as_ref().is_none_or(|t| t.refresh != refresh) {
+        return Ok(None);
+    }
+    match result {
         Ok(t) => {
             let header = format!("{} {}", t.kind, t.access);
-            *TOKENS.lock() = Some(t);
+            *current = Some(t);
             Ok(Some(header))
         }
         Err(e) => {
+            drop(current);
             if e == "invalid_grant" {
                 sign_out();
             }

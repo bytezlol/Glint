@@ -7,6 +7,7 @@ import { EqBars } from "../components/TrackList";
 import { Tabs } from "../components/ui";
 import { fetchSongs, stationTrack, useStations, type Song, type Station } from "../lib/radio";
 import { playTracks, toggle, usePlayer } from "../lib/player";
+import { hashHue } from "../lib/types";
 
 export function Radio() {
   const { stations, error } = useStations();
@@ -61,11 +62,9 @@ function StationCard({ s, selected, onSelect }: { s: Station; selected: boolean;
       onClick={onSelect}
       onDoubleClick={() => playTracks([stationTrack(s)])}
       aria-pressed={selected}
-      className="group relative aspect-[16/11] cursor-pointer overflow-hidden rounded-2xl text-left"
+      style={{ contentVisibility: "auto", background: "radial-gradient(at top right, hsl(" + hashHue(s.id) + " 50% 42%), #191922)" }}
+      className="on-art group relative aspect-[16/11] cursor-pointer overflow-hidden rounded-2xl text-left"
     >
-      <div className="absolute inset-0 scale-125 blur-2xl">
-        <Cover src={s.image} seed={s.title} className="size-full" rounded="" mark={false} />
-      </div>
       <div className="absolute inset-0 bg-black/30 transition-colors group-hover:bg-black/15" />
       <Cover src={s.image} seed={s.title} className="absolute right-3 top-3 size-16 shadow-xl transition duration-500 group-hover:scale-105" />
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />

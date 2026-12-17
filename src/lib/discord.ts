@@ -1,10 +1,42 @@
 import { usePlayer, usePlayhead } from "./player";
 import { DISCORD_LOOK, useSettings } from "./settings";
 
-export const discordOn = () => localStorage.getItem("glint-discord") !== "0";
+export const discordOn = () => (localStorage.getItem("glint-discord") ?? (import.meta.env.VITE_GLINT_PREVIEW === "1" ? "0" : "1")) === "1";
+const ACCOUNTS = "glint-discord-accounts";
+export function discordAccounts(): string[] | null {
+  const saved = localStorage.getItem(ACCOUNTS);
+  if (saved === null) return null;
+  try {
+    const ids = JSON.parse(saved);
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function selectDiscordAccounts(ids: string[]) {
+  const accounts = [...new Set(ids)];
+  localStorage.setItem(ACCOUNTS, JSON.stringify(accounts));
+  window.glint?.discord?.setEnabled(discordOn(), accounts);
+}
+
+export function refreshDiscord() {
+  window.glint?.discord?.setEnabled(discordOn(), discordAccounts(), true);
+}
+
+export async function signOutDiscord() {
+  const gate = window.glint?.gate;
+  if (!gate) return;
+  await gate.logout();
+  localStorage.setItem("glint-discord-skipped", "1");
+  localStorage.setItem("glint-discord-unlinked", "1");
+  localStorage.setItem(ACCOUNTS, "[]");
+  setDiscordOn(false);
+}
+
 export function setDiscordOn(on: boolean) {
   localStorage.setItem("glint-discord", on ? "1" : "0");
-  window.glint?.discord?.setEnabled(on);
+  window.glint?.discord?.setEnabled(on, discordAccounts());
   if (on) sync(true);
 }
 
@@ -43,7 +75,7 @@ function sync(force = false) {
 }
 
 export function initDiscord() {
-  window.glint?.discord?.setEnabled(discordOn());
+  window.glint?.discord?.setEnabled(discordOn(), discordAccounts());
   usePlayer.subscribe(() => sync());
   usePlayhead.subscribe(() => sync());
   useSettings.subscribe((s, old) => s.discord !== old.discord && sync(true));

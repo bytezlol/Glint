@@ -11,6 +11,14 @@ fn panel(raw: &Value) -> Option<&Value> {
     p.is_object().then_some(p)
 }
 
+#[test]
+fn omits_only_explicitly_unplayable_queue_items() {
+    let mut entry = serde_json::json!({"videoId":"abcdefghijk", "title":{"simpleText":"Example"}});
+    assert!(map_queue_track(&entry).is_some());
+    entry["isPlayable"] = Value::Bool(false);
+    assert!(map_queue_track(&entry).is_none());
+}
+
 fn byline(r: &Value) -> &Value {
     ["longBylineText", "shortBylineText", "bylineText"].iter().map(|k| &r[*k]).find(|v| v.is_object()).unwrap_or(&Value::Null)
 }
@@ -41,6 +49,9 @@ pub fn track_item<'a>(response: &'a Value, video_id: &str) -> Option<&'a Value> 
 
 pub fn map_queue_track(raw: &Value) -> Option<Track> {
     let r = panel(raw).unwrap_or(raw);
+    if r["isPlayable"] == false {
+        return None;
+    }
     let id = r["videoId"].as_str()?.to_owned();
     let title = text(&r["title"])?;
     let by = byline(r);

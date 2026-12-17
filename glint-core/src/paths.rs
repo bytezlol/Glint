@@ -7,7 +7,11 @@ static DATA: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn data_dir() -> &'static PathBuf {
     DATA.get_or_init(|| {
-        let dir = base().join(if PREVIEW { "glint-preview" } else { "glint" });
+        let dir = base().join(match option_env!("GLINT_PREVIEW") {
+            Some(profile) if profile.parse::<u32>().is_ok_and(|n| n > 1) => format!("glint-preview-{profile}"),
+            Some(_) => "glint-preview".into(),
+            None => "glint".into(),
+        });
         let _ = std::fs::create_dir_all(&dir);
         dir
     })

@@ -17,7 +17,7 @@ export interface DiscordLook {
 
 export const DISCORD_LOOK: DiscordLook = { status: "title", timeline: true, artwork: true, badge: true, paused: false, playButton: true, getButton: false };
 
-export type Page = "home" | "search" | "party" | "library" | "liked" | "recent" | "local" | "discover" | "radio" | "settings" | "profile" | "admin" | "artist-studio";
+export type Page = "home" | "search" | "party" | "library" | "liked" | "recent" | "local" | "cached" | "discover" | "radio" | "settings" | "profile" | "admin" | "artist-studio";
 
 export type Route =
   | { page: Page }
@@ -61,6 +61,8 @@ interface Settings {
   snowfall: boolean | null;
   sidebar: boolean;
   sidebarHidden: string[];
+  sidebarPinned: string[];
+  sidebarPinnedOnly: boolean;
   hotkeys: boolean;
   profileLayout: ProfileLayout;
   profileSaved: string[];
@@ -98,6 +100,8 @@ interface Settings {
         | "snowfall"
         | "sidebar"
         | "sidebarHidden"
+        | "sidebarPinned"
+        | "sidebarPinnedOnly"
         | "hotkeys"
         | "profileLayout"
         | "profileSaved"
@@ -149,8 +153,10 @@ export const useSettings = create<Settings>()(
       ytQuality: phone ? "saver" : "high",
       theme: "amoled",
       snowfall: null,
-      sidebar: false,
+      sidebar: import.meta.env.VITE_GLINT_PREVIEW === "1",
       sidebarHidden: [],
+      sidebarPinned: [],
+      sidebarPinnedOnly: false,
       hotkeys: true,
       profileLayout: PROFILE_LAYOUT,
       profileSaved: [],
@@ -207,6 +213,8 @@ export const useSettings = create<Settings>()(
         snowfall: s.snowfall,
         sidebar: s.sidebar,
         sidebarHidden: s.sidebarHidden,
+        sidebarPinned: s.sidebarPinned,
+        sidebarPinnedOnly: s.sidebarPinnedOnly,
         hotkeys: s.hotkeys,
         profileLayout: s.profileLayout,
         profileSaved: s.profileSaved,

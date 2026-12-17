@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "gate_check",
     "gate_invite",
     "gate_start",
+    "gate_logout",
     "gate_status",
     "images_save",
     "import_clipboard",

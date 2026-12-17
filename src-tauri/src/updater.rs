@@ -103,11 +103,12 @@ impl Package {
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<Option<Update>> {
     let Some(package) = Package::current() else { return Ok(None) };
-    let current = app.package_info().version.to_string();
-    let release = latest().await?;
+    update_for(&latest().await?, package, app.package_info().version.to_string(), build())
+}
+
+fn update_for(release: &Value, package: Package, current: String, mine: u64) -> Result<Option<Update>> {
     let tag = release["tag_name"].as_str().unwrap_or_default();
     let body = release["body"].as_str().unwrap_or_default();
-    let mine = build();
     let newer_version = newer(tag, &current);
     let newer_build = parse(tag) == parse(&current) && mine > 0 && build_of(body) > mine;
     if release["draft"] == true || release["prerelease"] == true || !(newer_version || newer_build) {
@@ -116,7 +117,7 @@ pub async fn update_check(app: AppHandle) -> Result<Option<Update>> {
     let asset = crate::json::arr(&release["assets"])
         .iter()
         .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(package.suffix())))
-        .ok_or_else(|| Error::msg("The new version isn't ready yet."))?;
+        .ok_or_else(|| Error::msg("The update isn't ready yet."))?;
     let notes = BUILD_MARK.replace_all(body, "");
     let notes = notes.split("**Download**").next().unwrap_or(&notes).trim().to_owned();
     Ok(Some(Update {
@@ -133,6 +134,9 @@ pub async fn update_check(app: AppHandle) -> Result<Option<Update>> {
 
 #[tauri::command]
 pub async fn update_install(app: AppHandle, url: String) -> Result<()> {
+    if crate::paths::PREVIEW {
+        return Err(Error::msg("Install updates from your regular copy of Glint."));
+    }
     let package = Package::current().ok_or_else(|| Error::msg("This copy of Glint can't update itself."))?;
     let parsed = url::Url::parse(&url).map_err(|_| Error::msg("bad download link"))?;
     let trusted = parsed.scheme() == "https"
@@ -256,7 +260,33 @@ fn install(package: Package, file: &std::path::Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_of, newer};
+    use super::{build_of, newer, update_for, Package};
+    use serde_json::json;
+
+    #[test]
+    fn same_version_updates_only_install_a_newer_published_build() {
+        let mut release = json!({
+            "tag_name": "v1.3.2",
+            "body": "Playback fixes\n**Download**\n<!-- discord-glint-build: 24 -->\n<!-- glint-build: 25 -->",
+            "assets": [{"name": "Glint_1.3.2_x64-setup.exe", "browser_download_url": "https://github.com/bytezlol/Glint/releases/download/v1.3.2/Glint_1.3.2_x64-setup.exe"}]
+        });
+        let check = |r: &serde_json::Value, mine| update_for(r, Package::Setup, "1.3.2".into(), mine).unwrap();
+        let update = check(&release, 24).unwrap();
+        assert!(update.same_version);
+        assert_eq!(update.current, update.version);
+        assert_eq!(update.build, 25);
+        assert_eq!(update.notes, "Playback fixes");
+        for build in [0, 25, 26] {
+            assert!(check(&release, build).is_none());
+        }
+        for field in ["draft", "prerelease"] {
+            release[field] = json!(true);
+            assert!(check(&release, 24).is_none());
+            release[field] = json!(false);
+        }
+        release["assets"] = json!([]);
+        assert!(update_for(&release, Package::Setup, "1.3.2".into(), 24).is_err());
+    }
 
     #[test]
     fn versions() {
@@ -273,5 +303,6 @@ mod tests {
             42
         );
         assert_eq!(build_of("no marker"), 0);
+        assert_eq!(build_of("<!-- discord-glint-build: 24 -->\n<!-- glint-build: 25 -->"), 25);
     }
 }

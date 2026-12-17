@@ -12,8 +12,6 @@ import { initAccount } from "./lib/account";
 import { initBlocked } from "./lib/blocked";
 import { initSync } from "./lib/sync";
 import { initLibrarySync } from "./lib/librarySync";
-import { warmArtists } from "./lib/artists";
-import { sourcesAvailable } from "./lib/sources";
 import { useSettings } from "./lib/settings";
 import { initThemes } from "./lib/themes";
 import { installDragScroll } from "./lib/dragScroll";
@@ -40,7 +38,6 @@ initAccount();
 initBlocked();
 initSync();
 initLibrarySync();
-if (sourcesAvailable()) setTimeout(() => void warmArtists(), 6000);
 
 void window.glint?.autostart?.(useSettings.getState().openAtLogin);
 

@@ -47,7 +47,7 @@ export function Select<T extends string>({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.14 }}
-            className="absolute right-0 top-11 z-50 max-h-72 w-72 origin-top-right overflow-y-auto rounded-2xl bg-[#1c1c1e] p-1.5 shadow-2xl ring-1 ring-inset ring-white/[0.08]"
+            className="absolute right-0 top-11 z-50 max-h-72 w-72 origin-top-right overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-2xl ring-1 ring-inset ring-white/[0.08]"
           >
             {options.map((o) => (
               <button

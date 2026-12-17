@@ -1,4 +1,4 @@
-import { hiRes, sources } from "./sources";
+import { sources } from "./sources";
 import type { Ref } from "./collections";
 
 export const POPULAR_ARTISTS = [
@@ -114,10 +114,28 @@ const disk: Record<string, Ref> = (() => {
 })();
 const found = new Map<string, Promise<Ref | null>>();
 
-export const knownArtist = (name: string): Ref | null => disk[name] ?? null;
+const starters: Ref[] = [
+  ["The Weeknd", "UClYV6hHlupm_S_ObS1W-DYw", "lh3", "U-SAmNOu4TynE818gLCfKsuHZ0U5YNEtO9mrjSI9WCCKERs98LzrCal5kajBBTQNwdcisoB2Bn-pHp4"],
+  ["Billie Eilish", "UCERrDZ8oN0U_n9MphMKERcg", "lh3", "tQC4rOL6xz6FhmFr0ggQExxyGbYSOsyveXVSnPBh2WjEyIzQ9pMHablLJ-0GlMBrLBlBrbWQGmzrV6KN"],
+  ["Kendrick Lamar", "UCprAFmT0C6O4X0ToEXpeFTQ", "yt3", "uB8Magh99SvDyT_mcDYeNYxlVZ_F9WN-cJtAFMHw_Q-_N_8y5-uZiay8-EZSKKloNoWxymBzVehSF4PN"],
+  ["Bad Bunny", "UCiY3z8HAGD6BlSNKVn2kSvQ", "yt3", "ploU_4iWpDoJlX3FOlwwd_yQcex0I8A0_665lePXAEBbNp1zn5g42eNwg5Q7lvYc2mG2--UNIYcIhww"],
+  ["Linkin Park", "UCxgN32UVVztKAQd2HkXzBtw", "lh3", "uE72emEZFH3TVtCZoIFYKmnf7vsb42RYQxb4X-lonyqPQuS_mLtKpLfBQ5JdHwUijfQo06BtSB7LoQ"],
+  ["SZA", "UCeKDV9JgivrXehVluw5bKFA", "lh3", "c-ILO8kXxjY6HhqSkoClWPUtPfHYQW6iHr51EiQOaZiUZ7IZr_WwwkyqclAOFyZgLpC3R0dPXuZiRt0"],
+].map(([title, id, host, image]) => ({
+  title, id, source: "youtube", type: "artist", sub: "Popular artist", cover: `https://${host}.googleusercontent.com/${image}=s480`,
+}));
+
+export const knownArtist = (name: string): Ref | null => disk[name] ?? starters.find((a) => a.title === name) ?? null;
+
+export function homeArtists(favorites: { name: string }[], hidden: string[]): Ref[] {
+  const picks = favorites.map((a) => knownArtist(a.name)).filter((a): a is Ref => !!a);
+  const seen = new Set<string>();
+  return [...picks, ...starters].filter((a) => !hidden.includes(a.title.toLowerCase()) && !seen.has(a.id) && !!seen.add(a.id));
+}
 
 export function findArtist(name: string): Promise<Ref | null> {
-  if (disk[name]) return Promise.resolve(disk[name]);
+  const known = knownArtist(name);
+  if (known) return Promise.resolve(known);
   if (!found.has(name))
     found.set(
       name,
@@ -126,19 +144,13 @@ export function findArtist(name: string): Promise<Ref | null> {
         .then((r) => {
           const a = r.artists[0];
           if (!a) return null;
-          const ref = { id: a.id, source: a.source, type: "artist" as const, title: a.title, sub: "Artist", cover: hiRes(a.cover) ?? a.cover };
+          const ref = { id: a.id, source: a.source, type: "artist" as const, title: a.title, sub: "Artist", cover: a.cover?.replace(/=s0$/, "=s480") ?? null };
           disk[name] = ref;
           localStorage.setItem(DISK, JSON.stringify(disk));
           return ref;
         })
-        .catch(() => null),
+        .catch(() => null)
+        .finally(() => found.delete(name)),
     );
   return found.get(name)!;
-}
-
-export async function warmArtists(names: string[] = POPULAR_ARTISTS) {
-  for (const name of names) {
-    const ref = disk[name] ?? (await findArtist(name));
-    if (ref?.cover) new Image().src = ref.cover;
-  }
 }

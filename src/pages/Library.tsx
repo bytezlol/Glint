@@ -23,6 +23,7 @@ import {
 import { useMemo, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { Cover } from "../components/Cover";
+import { gradients, playlistArt } from "../lib/collectionArt";
 import { CardPlayButton } from "../components/Shelf";
 import { TrackList } from "../components/TrackList";
 import { groupAlbums, importMusic, useLibrary, useTrackIndex } from "../lib/library";
@@ -90,7 +91,7 @@ export function Library() {
         cover: null,
         tracks: likedTracks,
         tile: {
-          bg: "from-[#3a12ff] via-[#7a6cf0] to-[#b9f2dd]",
+          bg: gradients.liked,
           icon: <Heart className="size-10 fill-white text-white" strokeWidth={1.5} strokeLinejoin="round" />,
         },
       },
@@ -101,7 +102,7 @@ export function Library() {
         sub: plural(recentTracks.length, "song"),
         cover: null,
         tracks: recentTracks,
-        tile: { bg: "from-[#c2612f] to-[#3d1a0b]", icon: <Clock3 className="size-10" /> },
+        tile: { bg: gradients.recent, icon: <Clock3 className="size-10" /> },
       },
       {
         key: "local",
@@ -111,7 +112,7 @@ export function Library() {
         cover: null,
         local: true,
         tracks: [...tracks].sort((a, b) => a.artist.localeCompare(b.artist) || a.album.localeCompare(b.album) || (a.trackNo ?? 0) - (b.trackNo ?? 0)),
-        tile: { bg: "from-[#1f8f8a] to-[#0b3238]", icon: <HardDrive className="size-10" /> },
+        tile: { bg: gradients.local, icon: <HardDrive className="size-10" /> },
       },
     ];
     const items: Item[] = [
@@ -122,9 +123,9 @@ export function Library() {
           type: "playlist" as const,
           title: p.name,
           sub: `Your playlist · ${plural(ts.length, "song")}`,
-          cover: ts.find((t) => t.cover)?.cover ?? null,
+          cover: playlistArt(p.cover),
           tracks: ts,
-          ref: { id: p.id, source: "glint", type: "playlist" as const, title: p.name, sub: "Your playlist", cover: null },
+          ref: { id: p.id, source: "glint", type: "playlist" as const, title: p.name, sub: "Your playlist", cover: p.cover ?? null },
         };
       }),
       ...saved.map((s) => ({ key: `s:${s.id}`, type: s.type, title: s.title, sub: typeName[s.type], cover: s.cover, ref: s })),
@@ -183,7 +184,10 @@ export function Library() {
               <FolderPlus className="size-4" /> Add music
             </button>
             <button
-              onClick={() => setSelKey(`p:${createPlaylist(`Playlist ${playlists.length + 1}`)}`)}
+              onClick={() => {
+                const id = createPlaylist("");
+                if (id) go({ page: "playlist", id });
+              }}
               className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white px-4 text-[13px] font-semibold text-black transition hover:bg-white/90"
             >
               <Plus className="size-4" /> New playlist
@@ -279,7 +283,7 @@ function Group({ label, hint, children }: { label: string; hint: string; childre
 function Art({ item, className, rounded = "rounded-2xl", big }: { item: Item; className: string; rounded?: string; big?: boolean }) {
   if (item.tile)
     return (
-      <div className={clsx("grid place-items-center bg-gradient-to-br text-white", item.tile.bg, rounded, className)}>
+      <div className={clsx("on-art grid place-items-center bg-gradient-to-br text-white", item.tile.bg, rounded, className)}>
         <span className={clsx(!big && "scale-75")}>{item.tile.icon}</span>
       </div>
     );
@@ -318,7 +322,7 @@ function Cards({ items, view, sel, onSelect }: { items: Item[]; view: "grid" | "
               aria-pressed={selected}
               className={clsx(
                 "w-full cursor-pointer text-left",
-                list ? "focus-ring flex items-center gap-4 rounded-xl p-2 transition" : "relative block h-[150px] overflow-hidden rounded-2xl",
+                list ? "focus-ring flex items-center gap-4 rounded-xl p-2 transition" : "on-art relative block h-[150px] overflow-hidden rounded-2xl",
                 list && (canPlay ? "pr-16" : "pr-4"),
                 list && (selected ? "bg-white/[0.08]" : "group-hover:bg-white/[0.04]"),
               )}
@@ -333,7 +337,7 @@ function Cards({ items, view, sel, onSelect }: { items: Item[]; view: "grid" | "
                 </>
               ) : (
                 <>
-                  {i.tile ? (
+                  {i.tile || (i.ref?.source === "glint" && !i.ref.cover) ? (
                     <Art item={i} className="absolute inset-0 size-full" rounded="" />
                   ) : (
                     <>

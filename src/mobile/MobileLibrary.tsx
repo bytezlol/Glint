@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { Heart, Play, Plus, Search as SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Cover } from "../components/Cover";
+import { playlistArt } from "../lib/collectionArt";
 import { openRef, type Ref } from "../lib/collections";
 import { groupAlbums, useLibrary, useTrackIndex } from "../lib/library";
 import { playTracks } from "../lib/player";
@@ -43,7 +44,7 @@ export function MobileLibrary() {
       const ts = pick(p.trackIds);
       return {
         ref: { id: p.id, source: "glint", type: "playlist", title: p.name, sub: "Your playlist", cover: null },
-        cover: p.cover ?? ts.find((t) => t.cover)?.cover ?? null,
+        cover: playlistArt(p.cover),
         sub: `Playlist · ${plural(ts.length, "song")}`,
       };
     });
@@ -64,7 +65,7 @@ export function MobileLibrary() {
   }, [playlists, saved, tracks, offline, byId]);
 
   const create = () => {
-    const id = createPlaylist(`My playlist #${playlists.length + 1}`);
+    const id = createPlaylist("");
     if (id) go({ page: "playlist", id });
   };
 

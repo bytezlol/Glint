@@ -41,7 +41,7 @@ export function Shelf({ title, accent, action, children }: { title: ReactNode; a
           onClick={() => scroll(d)}
           aria-label={d < 0 ? "Scroll left" : "Scroll right"}
           className={clsx(
-            "absolute top-[118px] grid size-9 place-items-center rounded-full bg-black/85 text-white opacity-0 ring-1 ring-white/10 transition hover:bg-black group-hover/shelf:opacity-100",
+            "absolute top-[118px] grid size-9 place-items-center rounded-full on-art bg-black/85 text-white opacity-0 ring-1 ring-white/10 transition hover:bg-black group-hover/shelf:opacity-100",
             d < 0 ? "-left-3" : "-right-3",
           )}
         >
@@ -156,7 +156,7 @@ export function TrackTile({ t, list, i = 0 }: { t: Track; list?: Track[]; i?: nu
     <div
       onDoubleClick={() => (useSettings.getState().doubleClick === "queue" ? addToQueue(t) : play())}
       onContextMenu={(e) => openMenu(e, trackMenu(t))}
-      onMouseEnter={() => (t.kind === "youtube" || t.kind === "soundcloud") && sources.warm(t.id)}
+      onMouseEnter={() => (t.kind === "youtube" || t.kind === "soundcloud") && sources.hover(t)}
       className={clsx("group flex h-16 min-w-0 items-center gap-3.5 rounded-xl px-2 transition", isCur ? "bg-white/[0.07]" : "hover:bg-white/[0.05]")}
     >
       <button onClick={() => (isCur ? toggle() : play())} className="relative shrink-0" aria-label={`Play ${t.title}`}>

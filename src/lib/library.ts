@@ -4,6 +4,7 @@ import { persist } from "zustand/middleware";
 import type { Album, Playlist, Track } from "./types";
 import { limits, limitReached } from "./limits";
 import { safeImage, safeText, safeTrack, safeTracks } from "./safe";
+import { useSettings } from "./settings";
 
 export interface HomeLayout {
   hidden: string[];
@@ -160,7 +161,13 @@ export const useLibrary = create<LibraryState>()(
       createPlaylist: (name, tracks = []) => {
         if (get().playlists.length >= limits().playlists) return (full("playlists", limits().playlists), "");
         tracks = safeTracks(tracks).slice(0, limits().playlistTracks);
-        name = safeText(name, 100) || "New playlist";
+        name = safeText(name, 100);
+        if (!name) {
+          const names = new Set(get().playlists.map((p) => p.name));
+          let n = names.size + 1;
+          while (names.has(`My Playlist #${n}`)) n++;
+          name = `My Playlist #${n}`;
+        }
         const id = uid();
         set((s) => ({
           playlists: [...s.playlists, { id, name, trackIds: tracks.map((t) => t.id), createdAt: Date.now() }],
@@ -182,7 +189,14 @@ export const useLibrary = create<LibraryState>()(
         }));
         if (added.length === 1) notifyPlaylistAdd(added[0], p.name);
       },
-      removePlaylist: (pid) => set((s) => ({ playlists: s.playlists.filter((p) => p.id !== pid) })),
+      removePlaylist: (pid) => {
+        set((s) => ({ playlists: s.playlists.filter((p) => p.id !== pid) }));
+        const { sidebarPinned, sidebarHidden, set: update } = useSettings.getState();
+        update({
+          sidebarPinned: sidebarPinned.filter((id) => id !== pid),
+          sidebarHidden: sidebarHidden.filter((id) => id !== pid),
+        });
+      },
       updatePlaylist: (pid, patch) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === pid ? { ...p, ...cleanPatch(patch) } : p)) })),
       removeFromPlaylist: (pid, trackId) =>
         set((s) => ({ playlists: s.playlists.map((p) => (p.id === pid ? { ...p, trackIds: p.trackIds.filter((i) => i !== trackId) } : p)) })),

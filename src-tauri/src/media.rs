@@ -1,3 +1,5 @@
+mod artwork;
+
 use crate::playback::{self, Resolved};
 use crate::{cache, http::client, library};
 use std::io::{Read, Seek, SeekFrom};
@@ -26,7 +28,7 @@ fn parse_range(range: Option<&str>, size: u64) -> Option<(u64, u64)> {
         return None;
     }
     let start: u64 = if a.is_empty() { size.saturating_sub(b.parse().ok()?) } else { a.parse().ok()? };
-    let end = if b.is_empty() || a.is_empty() { (start + CHUNK - 1).min(size - 1) } else { b.parse::<u64>().ok()?.min(size - 1) };
+    let end = if b.is_empty() || a.is_empty() { start.saturating_add(CHUNK - 1).min(size - 1) } else { b.parse::<u64>().ok()?.min(size - 1) };
     (start <= end).then_some((start, end))
 }
 
@@ -61,56 +63,81 @@ fn file(path: &Path, mime: &str, range: Option<&str>) -> Media {
     }
 }
 
-pub async fn stream(id: &str, range: Option<&str>) -> Media {
+async fn stream(id: &str, range: Option<&str>, query: Option<&str>) -> Media {
     if !playback::is_playable_id(id) {
         return Media::error(404, "Not found");
     }
-    if let Some(c) = cache::get(id) {
-        return file(&c.path, &c.mime, range);
+    let metadata = query.and_then(playback::Metadata::from_query);
+    let flag = |name| query.is_some_and(|q| q.split('&').any(|kv| kv == name));
+    let recovery = flag("recovery=1");
+    let restart = recovery || flag("restart=1");
+    let beginning = range.is_none_or(|r| r.starts_with("bytes=0-"));
+    if let Some(c) = (!restart).then(|| cache::get(id)).flatten() {
+        let cached = file(&c.path, &c.mime, range);
+        if cached.status < 400 && !cached.body.is_empty() && (!beginning || cached.body.len() < 8 || cache::audio_header(&cached.body)) {
+            return cached;
+        }
     }
 
-    if cfg!(desktop) || !playback::saver() {
-        let keep = id.to_owned();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(1500)).await;
-            playback::fill(&keep, false).await;
-        });
-    }
+    let cache_audio = beginning && (cfg!(desktop) || !playback::saver());
     for attempt in 0..2 {
-        let resolved = match playback::resolve(id, attempt > 0).await {
+        let refresh = attempt > 0 || restart && beginning;
+        let backup = beginning && if recovery { attempt == 0 } else { attempt > 0 };
+        let resolved = match playback::resolve_stream(id, metadata.as_ref(), refresh, backup).await {
             Ok(r) => r,
+            Err(_) if recovery && attempt == 0 => continue,
             Err(e) => {
                 log::warn!("stream {id}: {e}");
                 return Media::error(502, "Unavailable");
             }
         };
         match resolved {
-            Resolved::Bytes { bytes, mime } => return sliced(&bytes, &mime, range),
-            Resolved::Url { url, mime, user_agent, .. } => {
+            Resolved::Bytes { bytes, mime } => {
+                if cache_audio {
+                    playback::prefetch(id);
+                }
+                return sliced(&bytes, &mime, range);
+            }
+            Resolved::Url { url, mime, user_agent, cacheable, .. } => {
                 let wanted = match range.and_then(|r| r.strip_prefix("bytes=")).and_then(|r| r.split_once('-')) {
-                    Some((a, "")) if !a.is_empty() => format!("bytes={a}-{}", a.parse::<u64>().unwrap_or(0) + CHUNK - 1),
+                    Some((a, "")) if !a.is_empty() => format!("bytes={a}-{}", a.parse::<u64>().unwrap_or(0).saturating_add(CHUNK - 1)),
                     Some((a, b)) => format!("bytes={a}-{b}"),
                     None => "bytes=0-".into(),
                 };
-                let mut req = client().get(&url).header("range", &wanted).timeout(Duration::from_secs(60));
+                let mut req = client().get(&url).header("range", &wanted).timeout(Duration::from_secs(20));
                 if let Some(ua) = user_agent {
                     req = req.header("user-agent", ua);
                 }
                 let res = match req.send().await {
-                    Ok(r) => r,
-                    Err(_) => return Media::error(502, "Upstream unreachable"),
+                    Ok(r) if r.status().is_success() => r,
+                    _ => {
+                        playback::forget(id);
+                        continue;
+                    }
                 };
                 let status = res.status().as_u16();
-                if matches!(status, 403 | 410) && attempt == 0 {
+                let content_range = res.headers().get("content-range").and_then(|v| v.to_str().ok()).map(str::to_owned);
+                let invalid = res.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("text/") || v.contains("json"));
+                let body = res.bytes().await.unwrap_or_default();
+                if invalid || body.is_empty() || beginning && body.len() >= 8 && !cache::audio_header(&body) {
                     playback::forget(id);
                     continue;
                 }
-                if !res.status().is_success() {
-                    return Media::error(502, &format!("Upstream {status}"));
-                }
-                let content_range = res.headers().get("content-range").and_then(|v| v.to_str().ok()).map(str::to_owned);
-                let body = res.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
 
+                if cache_audio && cacheable {
+                    let total = content_range.as_deref().and_then(|v| v.rsplit_once('/')).and_then(|(_, n)| n.parse::<usize>().ok());
+                    if status == 200 || total == Some(body.len()) {
+                        let (key, data, kind) = (id.to_owned(), body.clone(), mime.clone());
+                        tokio::task::spawn_blocking(move || {
+                            if !cache::has(&key) {
+                                let _ = cache::put(&key, &data, &kind, false);
+                            }
+                        });
+                    } else {
+                        playback::prefetch(id);
+                    }
+                }
+                let body = body.to_vec();
                 if range.is_none() {
                     return Media { status: 200, mime, headers: vec![], body };
                 }
@@ -136,7 +163,8 @@ pub async fn handle(path: &str, range: Option<&str>) -> Media {
     let (kind, raw) = path.split_once('/').unwrap_or((path, ""));
     let name = percent_encoding::percent_decode_str(raw).decode_utf8_lossy().into_owned();
     match kind {
-        "stream" => stream(&name, range).await,
+        "artwork" => artwork::serve(&name).await,
+        "stream" => stream(&name, range, None).await,
         "track" => match library::file_of(&name) {
             Some(p) => file(&p, library::mime_of(&p), range),
             None => Media::error(404, "Not found"),
@@ -153,9 +181,15 @@ pub async fn handle(path: &str, range: Option<&str>) -> Media {
 
 pub fn protocol(request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSchemeResponder) {
     let path = request.uri().path().to_owned();
+    let query = request.uri().query().map(str::to_owned);
     let range = request.headers().get("range").and_then(|v| v.to_str().ok()).map(str::to_owned);
     tauri::async_runtime::spawn(async move {
-        let media = handle(&path, range.as_deref()).await;
+        let media = if let Some(raw) = path.trim_start_matches('/').strip_prefix("stream/") {
+            let id = percent_encoding::percent_decode_str(raw).decode_utf8_lossy();
+            stream(&id, range.as_deref(), query.as_deref()).await
+        } else {
+            handle(&path, range.as_deref()).await
+        };
         let mut res = tauri::http::Response::builder()
             .status(media.status)
             .header("content-type", &media.mime)
@@ -167,4 +201,33 @@ pub fn protocol(request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSch
         }
         responder.respond(res.body(media.body).unwrap_or_default());
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seeking_in_buffered_audio_preserves_ranges() {
+        let media = sliced(b"0123456789", "audio/mpeg", Some("bytes=3-5"));
+        assert_eq!(media.status, 206);
+        assert_eq!(media.body, b"345");
+        assert_eq!(media.headers[0].1, "bytes 3-5/10");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live music catalogs"]
+    async fn live_backup_ranges() {
+        let metadata = "title=Unlucky+%28Work+in+progress%29&artist=deadmau5&duration=362&recovery=1";
+        let start = stream("sc:0", Some("bytes=0-32767"), Some(metadata)).await;
+        assert_eq!(start.status, 206);
+        assert!(cache::audio_header(&start.body));
+        assert_eq!(start.body.len(), 32768);
+        let seek = stream("sc:0", Some("bytes=32768-65535"), Some(metadata)).await;
+        assert_eq!(seek.status, 206);
+        assert_eq!(seek.body.len(), 32768);
+        assert_eq!(start.mime, seek.mime);
+        assert_ne!(start.body, seek.body);
+        assert!(seek.headers[0].1.starts_with("bytes 32768-65535/"));
+    }
 }

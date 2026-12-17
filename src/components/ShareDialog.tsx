@@ -20,7 +20,7 @@ export function ShareDialog() {
   return (
     <>
       {busy && (
-        <div className="fixed bottom-28 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-[#161618] px-4 py-2.5 text-sm shadow-xl ring-1 ring-white/10">
+        <div className="fixed bottom-28 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-popover px-4 py-2.5 text-sm shadow-xl ring-1 ring-white/10">
           <Loader2 className="size-4 animate-spin" /> Making the link…
         </div>
       )}

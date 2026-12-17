@@ -28,12 +28,13 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import clsx from "clsx";
 import { phone } from "../platform/os";
 import { Cover } from "../components/Cover";
+import { gradients, playlistArt } from "../lib/collectionArt";
 import { TrackList } from "../components/TrackList";
 import { MediaCard, Shelf } from "../components/Shelf";
 import { groupAlbums, importMusic, useLibrary, useTrackIndex } from "../lib/library";
 import { addToQueue, playSong, playTracks, toggle, usePlayer } from "../lib/player";
 import { useSettings } from "../lib/settings";
-import { hiRes, sourceLabel, sources, toTrack, useQuery } from "../lib/sources";
+import { hiRes, isStreamed, sourceLabel, sources, toTrack, useQuery } from "../lib/sources";
 import { openRef, playRef, type Ref, warmRef } from "../lib/collections";
 import { useCoverColor } from "../lib/color";
 import { fmtLong, fontFamily, plural, type Track } from "../lib/types";
@@ -229,7 +230,7 @@ function CollectionView({
     <h1
       className={clsx(
         "flex min-w-0 items-center gap-3 font-bold leading-[1.02] tracking-[-0.035em]",
-        titleSizeClass(look?.titleSize),
+        playlistId && !look?.titleSize && !phone ? "text-[clamp(52px,6.6vw,104px)] font-extrabold" : titleSizeClass(look?.titleSize),
         center && "justify-center",
       )}
       style={look?.font ? { fontFamily: fontFamily(look.font) } : undefined}
@@ -252,10 +253,10 @@ function CollectionView({
   return (
     <div className="h-full overflow-y-auto" onContextMenu={onContextMenu}>
       {banner ? (
-        <div ref={header} className="relative h-[min(50vh,440px)] min-h-[320px] overflow-hidden" style={look?.color ? { background: look.color } : undefined}>
-          <img src={media(banner)} alt="" className="absolute inset-0 size-full object-cover object-[center_30%]" />
-          <div className={clsx("absolute inset-0", center ? "bg-bg/30" : "bg-gradient-to-r from-bg/80 via-bg/20 to-transparent")} />
-          <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-bg via-bg/50 to-transparent" />
+        <div ref={header} className="on-art relative h-[min(50vh,440px)] min-h-[320px] overflow-hidden" style={look?.color ? { background: look.color } : undefined}>
+          <Cover src={banner} rounded="" className="absolute inset-0 size-full object-[center_30%]" />
+          <div className={clsx("absolute inset-0", center ? "bg-black/30" : "bg-gradient-to-r from-black/80 via-black/20 to-transparent")} />
+          <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black/80 via-black/50 to-transparent" />
           <div className={clsx("absolute inset-x-12 bottom-8 flex items-end gap-7", center && "flex-col items-center text-center")}>
             {!artist && coverSrc !== undefined && look && (
               <div className="size-44 shrink-0 overflow-hidden rounded-2xl shadow-2xl shadow-black/60 ring-1 ring-white/10">{cover}</div>
@@ -271,7 +272,7 @@ function CollectionView({
         <div ref={header} className="relative overflow-hidden">
           {coverSrc && (
             <div className="absolute inset-0 scale-125 opacity-40 blur-[80px] saturate-150">
-              <img src={media(hiRes(coverSrc))} alt="" className="size-full object-cover" />
+              <Cover src={coverSrc} rounded="" className="size-full" />
             </div>
           )}
           <div
@@ -284,11 +285,12 @@ function CollectionView({
 
           <div className={clsx("relative flex gap-7", phone ? "flex-col items-center gap-5 px-4 pb-6 pt-14 text-center" : "items-end px-10 pb-8 pt-10", center && "flex-col items-center text-center")}>
             <div
-              className={clsx(phone ? "size-[min(240px,62vw)]" : "size-[168px]", "shrink-0 overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-white/10", artist ? "rounded-full" : "rounded-2xl")}
+              className={clsx(phone ? "size-[min(240px,62vw)]" : playlistId ? "size-[clamp(168px,18vw,268px)]" : "size-[168px]", "shrink-0 overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-white/10", artist ? "rounded-full" : playlistId ? "rounded-md" : "rounded-2xl")}
             >
               {cover}
             </div>
             <div className={"min-w-0 max-w-3xl pb-1"}>
+              {playlistId && <p className="mb-2 text-sm font-bold">{kind}</p>}
               {name}
               {meta.length > 0 && (
                 <div className={clsx("mt-3 flex flex-wrap items-center gap-x-2 text-sm text-white/60", (center || phone) && "justify-center")}>
@@ -504,7 +506,7 @@ export function PlaylistPage({ id }: { id: string }) {
   const go = useSettings((s) => s.go);
   if (!playlist) return <p className="py-20 text-center text-sm text-muted">This playlist was deleted.</p>;
   const tracks = playlist.trackIds.map((t) => byId.get(t)).filter((t): t is Track => !!t);
-  const cover = playlist.cover ?? tracks.find((t) => t.cover)?.cover ?? null;
+  const cover = playlist.cover ?? null;
 
   const ownerName = playlist.owner || profileName || "You";
   const ownerPic = playlist.avatar ?? profileAvatar;
@@ -520,13 +522,13 @@ export function PlaylistPage({ id }: { id: string }) {
   );
   return (
     <CollectionView
-      kind="Playlist"
+      kind={playlist.private ? "Private Playlist" : "Public Playlist"}
       title={playlist.name}
       sub={playlist.description || null}
-      cover={<Cover src={cover} className="size-full" rounded="rounded-lg" />}
+      cover={<Cover src={playlistArt(cover)} className="size-full" rounded="" />}
       coverSrc={cover}
       banner={playlist.banner}
-      look={{ font: playlist.font, align: playlist.align, titleSize: playlist.titleSize, color: playlist.color, owner }}
+      look={{ font: playlist.font, align: playlist.align, titleSize: playlist.titleSize, color: playlist.color ?? (cover ? null : "#717174"), owner }}
       playlistId={id}
       onMove={(track, before) => useLibrary.getState().moveTrack(id, track, before)}
       onContextMenu={(e) => openMenu(e, playlistMenu(id, tracks))}
@@ -563,7 +565,7 @@ export function PlaylistPage({ id }: { id: string }) {
 }
 
 const Tile = ({ bg, children }: { bg: string; children: ReactNode }) => (
-  <div className={clsx("grid size-full place-items-center rounded-lg", bg)}>{children}</div>
+  <div className={clsx("on-art grid size-full place-items-center rounded-lg bg-gradient-to-br", bg)}>{children}</div>
 );
 
 export function LikedPage() {
@@ -579,7 +581,7 @@ export function LikedPage() {
       sub={profileName || "Everything you hearted"}
       look={{ color: "#3a2bd8" }}
       cover={
-        <Tile bg="bg-gradient-to-br from-[#3a12ff] via-[#7a6cf0] to-[#b9f2dd]">
+        <Tile bg={gradients.liked}>
           <Heart className="size-24 fill-white text-white" strokeWidth={1.5} strokeLinejoin="round" />
         </Tile>
       }
@@ -609,9 +611,10 @@ export function RecentPage() {
     <CollectionView
       kind="History"
       title="Recently played"
+      look={{ color: "#c75b20" }}
       sub="The last 100 songs you listened to"
       cover={
-        <Tile bg="bg-gradient-to-br from-[#b8572a] to-[#4a200f]">
+        <Tile bg={gradients.recent}>
           <Clock3 className="size-20 text-white" />
         </Tile>
       }
@@ -639,6 +642,55 @@ export function RecentPage() {
   );
 }
 
+export function CachedPage() {
+  const remote = useLibrary((s) => s.remote);
+  const queue = usePlayer((s) => s.queue);
+  const [tracks, setTracks] = useState<Track[] | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    const cache = window.glint?.cache;
+    if (!cache) {
+      setError(true);
+      return;
+    }
+    const candidates = new Map([...Object.values(remote).reverse(), ...queue].filter(isStreamed).map((t) => [t.id, t]));
+    let active = true;
+    const refresh = async () => {
+      try {
+        const ids = await cache.has([...candidates.keys()]);
+        if (active) {
+          setTracks(ids.map((id) => candidates.get(id)).filter((t): t is Track => !!t));
+          setError(false);
+        }
+      } catch {
+        if (active) setError(true);
+      }
+    };
+    void refresh();
+    const timer = window.setTimeout(refresh, 4000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [remote, queue]);
+  return (
+    <CollectionView
+      kind="On this device"
+      title="Cached songs"
+      sub="Songs saved on this device while you listen"
+      look={{ color: "#286ad7" }}
+      cover={<Tile bg={gradients.cached}><CircleArrowDown className="size-20" /></Tile>}
+      coverSrc={null}
+      tracks={tracks ?? []}
+      loading={!tracks && !error}
+      error={error ? "The song cache is unavailable." : null}
+      empty="Play a song to start building your cache."
+    />
+  );
+}
+
 export function LocalPage() {
   const tracks = useLibrary((s) => s.tracks);
   const sorted = useMemo(
@@ -649,9 +701,10 @@ export function LocalPage() {
     <CollectionView
       kind="Folder"
       title="On this computer"
+      look={{ color: "#018e8a" }}
       sub="Music files you added to Glint"
       cover={
-        <Tile bg="bg-gradient-to-br from-[#1f8f8a] to-[#0d3940]">
+        <Tile bg={gradients.local}>
           <FolderPlus className="size-20 text-white" />
         </Tile>
       }

@@ -10,7 +10,7 @@ import { Settings } from "./pages/Settings";
 import { Profile } from "./pages/Profile";
 import { UserPage } from "./pages/User";
 import { Party } from "./pages/Party";
-import { LikedPage, LocalAlbumPage, LocalPage, PlaylistPage, RecentPage, RemoteItemPage, MixPage } from "./pages/Collection";
+import { CachedPage, LikedPage, LocalAlbumPage, LocalPage, PlaylistPage, RecentPage, RemoteItemPage, MixPage } from "./pages/Collection";
 import type { Route } from "./lib/settings";
 
 export function Page({ route }: { route: Route }) {
@@ -35,6 +35,8 @@ export function Page({ route }: { route: Route }) {
       return <LikedPage />;
     case "recent":
       return <RecentPage />;
+    case "cached":
+      return <CachedPage />;
     case "local":
       return <LocalPage />;
     case "discover":

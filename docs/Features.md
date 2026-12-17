@@ -7,7 +7,7 @@
 - **Pages**: artists (every song, album and single), albums and playlists, with play counts and monthly listeners.
 - With **Autoplay similar tracks** on, picking a song in Search or Recent searches starts a radio based on that song. Glint ranks related tracks using your likes, playlists, listening history and Music taste settings.
 - **Repeat** stays on when a song ends naturally. Skipping to another song turns it off.
-- **Fallbacks**: if a song won't play on one service (age restriction, region lock, DRM-protected label releases on SoundCloud, 30-second previews), Glint plays the same recording from the other.
+- **Backup playback** checks YouTube Music, SoundCloud and Audius for a matching recording when a stream fails. Glint skips previews and checks the artist, title, edits and duration before playing an alternative.
 
 ## Listening parties
 
@@ -59,7 +59,7 @@ Sign in, open **Party** on desktop or **Listening party** on mobile Home, and ch
 
 - **Taskbar buttons** in the preview: Like, Previous, Play/Pause, Next. Media keys work too.
 - **Start with Windows** and a **welcome back** screen that starts a song picked from your recent listening (both can be turned off in Settings → Playback).
-- **Discord**: "Listening to Glint" with the song, artist, cover and a progress bar. Friends see a *Play on Glint* button that opens the song in their Glint.
+- **Discord** shows the song, artist, cover and progress bar. Friends can open the song with *Play on Glint*. In *Settings → Discord*, sign out or switch your linked account, or select multiple open desktop accounts to share activity.
 - While Glint is minimized, playback and party synchronization continue in the background.
 
 ## Sharing

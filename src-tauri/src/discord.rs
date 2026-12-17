@@ -1,11 +1,10 @@
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
+use tokio::sync::watch;
 
 pub const APP_ID: &str = "1577395161439281162";
 
@@ -46,42 +45,115 @@ pub struct Song {
     pub playing: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(tag = "state", rename_all = "kebab-case")]
-pub enum Status {
-    Off,
-    Connecting,
-    Connected {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        user: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        id: Option<String>,
-    },
-    NoDiscord,
+#[derive(Clone, Debug, Serialize)]
+pub struct Account {
+    id: String,
+    user: String,
+    selected: bool,
 }
 
-enum Msg {
-    Song(Option<Song>),
-    Enabled(bool),
+#[derive(Serialize)]
+pub struct Status {
+    state: &'static str,
+    user: Option<String>,
+    id: Option<String>,
+    accounts: Vec<Account>,
 }
 
-static STATUS: LazyLock<Mutex<Status>> = LazyLock::new(|| Mutex::new(Status::Connecting));
-static TX: std::sync::OnceLock<mpsc::UnboundedSender<Msg>> = std::sync::OnceLock::new();
+#[derive(Default)]
+struct Presence {
+    enabled: bool,
+    selection: Option<Vec<String>>,
+    clients: std::collections::BTreeMap<u8, (String, String)>,
+    song: Option<(Song, tokio::time::Instant)>,
+    generation: u64,
+}
+
+impl Presence {
+    fn identify(&mut self, index: u8, generation: u64, user: &Value) -> bool {
+        let Some(id) = user["id"].as_str().filter(|id| !id.is_empty()) else { return false };
+        if !self.enabled || self.generation != generation {
+            return false;
+        }
+        let name = user["username"].as_str().unwrap_or(id);
+        let account = (id.to_owned(), name.to_owned());
+        if self.clients.get(&index) == Some(&account) {
+            return false;
+        }
+        self.clients.insert(index, account);
+        true
+    }
+
+    fn selected(&self, index: u8) -> bool {
+        let Some((id, _)) = self.clients.get(&index) else { return false };
+        if !self.enabled || self.clients.range(..index).any(|(_, (other, _))| other == id) {
+            return false;
+        }
+        match &self.selection {
+            Some(ids) => ids.contains(id),
+            None => self.clients.keys().next() == Some(&index),
+        }
+    }
+
+    fn status(&self) -> Status {
+        let mut accounts = Vec::new();
+        if self.enabled {
+            for (&index, (id, name)) in &self.clients {
+                if !accounts.iter().any(|a: &Account| &a.id == id) {
+                    accounts.push(Account { id: id.clone(), user: name.clone(), selected: self.selected(index) });
+                }
+            }
+        }
+        let primary = accounts.iter().find(|a| a.selected);
+        Status {
+            state: if !self.enabled {
+                "off"
+            } else if accounts.is_empty() {
+                "no-discord"
+            } else {
+                "connected"
+            },
+            user: primary.map(|a| a.user.clone()),
+            id: primary.map(|a| a.id.clone()),
+            accounts,
+        }
+    }
+
+    fn activity(&self, index: u8) -> Option<Value> {
+        if !self.selected(index) {
+            return None;
+        }
+        let (song, changed) = self.song.as_ref()?;
+        if !shown(song) {
+            return None;
+        }
+        let mut song = song.clone();
+        if song.playing {
+            song.position += changed.elapsed().as_secs_f64();
+        }
+        Some(activity(&song))
+    }
+}
+
+static PRESENCE: LazyLock<watch::Sender<Presence>> = LazyLock::new(|| watch::channel(Presence::default()).0);
 
 pub fn status() -> Status {
-    STATUS.lock().clone()
+    PRESENCE.borrow().status()
 }
 
 pub fn set_song(song: Option<Song>) {
-    if let Some(tx) = TX.get() {
-        let _ = tx.send(Msg::Song(song));
-    }
+    PRESENCE.send_modify(|s| s.song = song.map(|song| (song, tokio::time::Instant::now())));
 }
 
-pub fn set_enabled(on: bool) {
-    if let Some(tx) = TX.get() {
-        let _ = tx.send(Msg::Enabled(on));
-    }
+pub fn set_enabled(on: bool, accounts: Option<Vec<String>>, reconnect: bool) {
+    PRESENCE.send_modify(|s| {
+        s.enabled = on;
+        s.selection = accounts;
+        if reconnect || !on {
+            s.generation += 1;
+            s.clients.clear();
+        }
+    });
 }
 
 fn frame(op: u32, payload: &Value) -> Vec<u8> {
@@ -158,13 +230,13 @@ fn activity(song: &Song) -> Value {
 }
 
 #[cfg(windows)]
-async fn open_pipe() -> Option<tokio::net::windows::named_pipe::NamedPipeClient> {
+async fn open_pipe(i: u8) -> Option<tokio::net::windows::named_pipe::NamedPipeClient> {
     use tokio::net::windows::named_pipe::ClientOptions;
-    (0..10).find_map(|i| ClientOptions::new().open(format!(r"\\?\pipe\discord-ipc-{i}")).ok())
+    ClientOptions::new().open(format!(r"\\?\pipe\discord-ipc-{i}")).ok()
 }
 
 #[cfg(unix)]
-async fn open_pipe() -> Option<tokio::net::UnixStream> {
+async fn open_pipe(i: u8) -> Option<tokio::net::UnixStream> {
     let roots: Vec<std::path::PathBuf> = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"]
         .iter()
         .filter_map(std::env::var_os)
@@ -173,10 +245,8 @@ async fn open_pipe() -> Option<tokio::net::UnixStream> {
         .collect();
     for root in &roots {
         for sub in ["", "app/com.discordapp.Discord", "app/com.discordapp.DiscordCanary", "snap.discord", ".flatpak/dev.vencord.Vesktop/xdg-run"] {
-            for i in 0..10 {
-                if let Ok(s) = tokio::net::UnixStream::connect(root.join(sub).join(format!("discord-ipc-{i}"))).await {
-                    return Some(s);
-                }
+            if let Ok(s) = tokio::net::UnixStream::connect(root.join(sub).join(format!("discord-ipc-{i}"))).await {
+                return Some(s);
             }
         }
     }
@@ -184,137 +254,192 @@ async fn open_pipe() -> Option<tokio::net::UnixStream> {
 }
 
 pub fn start(app: AppHandle) {
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    let _ = TX.set(tx);
-    tauri::async_runtime::spawn(async move {
-        let mut enabled = true;
-        let mut song: Option<Song> = None;
-        loop {
-            if !enabled {
-                *STATUS.lock() = Status::Off;
-                match rx.recv().await {
-                    Some(Msg::Enabled(on)) => enabled = on,
-                    Some(Msg::Song(s)) => song = s,
-                    None => return,
-                }
-                continue;
-            }
-            *STATUS.lock() = Status::Connecting;
-            let pipe = open_pipe().await;
-            let Some(pipe) = pipe else {
-                *STATUS.lock() = Status::NoDiscord;
-
-                tokio::select! {
-                    msg = rx.recv() => match msg {
-                        Some(Msg::Enabled(on)) => enabled = on,
-                        Some(Msg::Song(s)) => song = s,
-                        None => return,
-                    },
-                    _ = tokio::time::sleep(Duration::from_secs(15)) => {}
-                }
-                continue;
-            };
-            let (mut reader, mut writer) = tokio::io::split(pipe);
-            if writer.write_all(&frame(0, &json!({ "v": 1, "client_id": APP_ID }))).await.is_err() {
-                continue;
-            }
-            let (in_tx, mut in_rx) = mpsc::unbounded_channel::<Value>();
-            let read_task = tauri::async_runtime::spawn(async move {
-                let mut head = [0u8; 8];
-                loop {
-                    if reader.read_exact(&mut head).await.is_err() {
-                        return;
-                    }
-                    let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
-                    let mut body = vec![0; len];
-                    if reader.read_exact(&mut body).await.is_err() {
-                        return;
-                    }
-                    let op = u32::from_le_bytes([head[0], head[1], head[2], head[3]]);
-                    if op == 2 {
-                        return;
-                    }
-                    if let Ok(v) = serde_json::from_slice(&body) {
-                        if in_tx.send(v).is_err() {
-                            return;
-                        }
-                    }
-                }
-            });
-            let mut ready = false;
-            let mut last_push = tokio::time::Instant::now() - Duration::from_secs(10);
-            let mut pending = false;
+    for index in 0..10 {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut state = PRESENCE.subscribe();
             loop {
-                let wait = (last_push + Duration::from_secs(4)).saturating_duration_since(tokio::time::Instant::now());
+                if state.wait_for(|s| s.enabled).await.is_err() {
+                    return;
+                }
+                let generation = state.borrow().generation;
+                if let Some(pipe) = open_pipe(index).await {
+                    let _ = session(&app, index, generation, pipe, &mut state).await;
+                    PRESENCE.send_if_modified(|s| s.clients.remove(&index).is_some());
+                }
                 tokio::select! {
-                    incoming = in_rx.recv() => {
-                        let Some(v) = incoming else { break };
-                        match v["evt"].as_str() {
-                            Some("READY") => {
-                                ready = true;
-                                *STATUS.lock() = Status::Connected {
-                                    user: v["data"]["user"]["username"].as_str().map(str::to_owned),
-                                    id: v["data"]["user"]["id"].as_str().map(str::to_owned),
-                                };
-                                for evt in ["ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"] {
-                                    let _ = writer.write_all(&frame(1, &json!({ "cmd": "SUBSCRIBE", "evt": evt, "nonce": uuid::Uuid::new_v4().to_string() }))).await;
-                                }
-                                pending = true;
-                            }
+                    _ = tokio::time::sleep(Duration::from_secs(8)) => {}
+                    _ = state.wait_for(|s| !s.enabled || s.generation != generation) => {}
+                }
+            }
+        });
+    }
+}
 
-                            Some("ACTIVITY_JOIN") => {
-                                if let Some(secret) = v["data"]["secret"].as_str() {
-                                    let mut parts = secret.split('|');
-                                    if let (Some(id), Some(t), Some(at)) = (parts.next(), parts.next(), parts.next()) {
-                                        if crate::playback::is_playable_id(id) {
-                                            let now = chrono::Utc::now().timestamp_millis() as f64;
-                                            let position = t.parse::<f64>().unwrap_or(0.0) + ((now - at.parse::<f64>().unwrap_or(now)) / 1000.0).max(0.0);
-                                            let _ = app.emit("glint:open", json!({ "id": id, "position": position, "along": true }));
-                                        }
-                                    }
-                                }
-                            }
+async fn read_frame(reader: &mut (impl tokio::io::AsyncRead + Unpin)) -> std::io::Result<(u32, Value)> {
+    let op = reader.read_u32_le().await?;
+    let size = reader.read_u32_le().await? as usize;
+    if size > 1_048_576 || op == 2 {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    let mut body = vec![0; size];
+    reader.read_exact(&mut body).await?;
+    Ok((op, serde_json::from_slice(&body)?))
+}
 
-                            Some("ACTIVITY_JOIN_REQUEST") => {
-                                if let Some(user) = v["data"]["user"]["id"].as_str() {
-                                    let _ = writer.write_all(&frame(1, &json!({ "cmd": "SEND_ACTIVITY_JOIN_INVITE", "args": { "user_id": user }, "nonce": uuid::Uuid::new_v4().to_string() }))).await;
-                                }
-                            }
-                            _ => {}
-                        }
+async fn session(
+    app: &AppHandle,
+    index: u8,
+    generation: u64,
+    pipe: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    state: &mut watch::Receiver<Presence>,
+) -> std::io::Result<()> {
+    use tokio::time::{sleep_until, timeout, Instant};
+    let (mut reader, mut writer) = tokio::io::split(pipe);
+    writer.write_all(&frame(0, &json!({ "v": 1, "client_id": APP_ID }))).await?;
+    let (_, ready) = timeout(Duration::from_secs(5), read_frame(&mut reader)).await??;
+    if ready["evt"] != "READY" || !PRESENCE.send_if_modified(|s| s.identify(index, generation, &ready["data"]["user"])) {
+        return Ok(());
+    }
+    writer.write_all(&subscription("SUBSCRIBE", "CURRENT_USER_UPDATE")).await?;
+    let mut pushed = false;
+    let mut pending = true;
+    let mut due = Instant::now() + Duration::from_millis(300);
+    let mut next_push = due;
+    let mut subscribed = false;
+    loop {
+        let incoming = read_frame(&mut reader);
+        tokio::pin!(incoming);
+        let (op, event) = loop {
+            let (selected, close, visible) = {
+                let s = state.borrow();
+                (s.selected(index), !s.enabled || s.generation != generation, s.song.as_ref().is_some_and(|(song, _)| shown(song)))
+            };
+            if close || !selected || !visible {
+                if pushed {
+                    writer.write_all(&activity_frame(None)).await?;
+                    pushed = false;
+                }
+                if close {
+                    return Ok(());
+                }
+                pending = false;
+            }
+            if selected != subscribed {
+                for evt in ["ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"] {
+                    writer.write_all(&subscription(if selected { "SUBSCRIBE" } else { "UNSUBSCRIBE" }, evt)).await?;
+                }
+                subscribed = selected;
+            }
+            tokio::select! {
+                message = &mut incoming => break message?,
+                changed = state.changed() => {
+                    if changed.is_err() { return Ok(()); }
+                    pending = true;
+                    due = next_push;
+                }
+                _ = sleep_until(due), if pending => {
+                    let current = state.borrow().activity(index);
+                    if current.is_some() {
+                        writer.write_all(&activity_frame(current)).await?;
+                        pushed = true;
+                        next_push = Instant::now() + Duration::from_secs(4);
                     }
-                    msg = rx.recv() => {
-                        match msg {
-                            Some(Msg::Song(s)) => {
-                                let was_shown = song.as_ref().is_some_and(shown);
-                                let hides = !s.as_ref().is_some_and(shown);
-                                song = s;
-
-                                if was_shown && hides { last_push = tokio::time::Instant::now() - Duration::from_secs(10); }
-                                pending = true;
-                            }
-                            Some(Msg::Enabled(on)) => {
-                                enabled = on;
-                                pending = true;
-                            }
-                            None => return,
+                    pending = false;
+                }
+            }
+        };
+        if op == 3 {
+            writer.write_all(&frame(4, &event)).await?;
+            continue;
+        }
+        if event["cmd"] == "DISPATCH" && event["evt"] == "CURRENT_USER_UPDATE" {
+            PRESENCE.send_if_modified(|s| s.identify(index, generation, &event["data"]));
+            continue;
+        }
+        if !state.borrow().selected(index) {
+            continue;
+        }
+        match event["evt"].as_str() {
+            Some("ACTIVITY_JOIN") => {
+                if let Some(secret) = event["data"]["secret"].as_str() {
+                    let mut parts = secret.split('|');
+                    if let (Some(id), Some(t), Some(at)) = (parts.next(), parts.next(), parts.next()) {
+                        if crate::playback::is_playable_id(id) {
+                            let now = chrono::Utc::now().timestamp_millis() as f64;
+                            let position = t.parse::<f64>().unwrap_or(0.0) + ((now - at.parse::<f64>().unwrap_or(now)) / 1000.0).max(0.0);
+                            let _ = app.emit("glint:open", json!({ "id": id, "position": position, "along": true }));
                         }
-                    }
-                    _ = tokio::time::sleep(wait), if pending && ready => {
-                        pending = false;
-                        last_push = tokio::time::Instant::now();
-                        let act = song.as_ref().filter(|s| shown(s) && enabled).map(activity);
-                        let payload = json!({ "cmd": "SET_ACTIVITY", "args": { "pid": std::process::id(), "activity": act }, "nonce": uuid::Uuid::new_v4().to_string() });
-                        if writer.write_all(&frame(1, &payload)).await.is_err() { break; }
-                        if !enabled { break; }
                     }
                 }
             }
-            read_task.abort();
-            if enabled {
-                *STATUS.lock() = Status::NoDiscord;
-                tokio::time::sleep(Duration::from_secs(5)).await;
+            Some("ACTIVITY_JOIN_REQUEST") => {
+                if let Some(user) = event["data"]["user"]["id"].as_str() {
+                    writer
+                        .write_all(&frame(
+                            1,
+                            &json!({ "cmd": "SEND_ACTIVITY_JOIN_INVITE", "args": { "user_id": user }, "nonce": uuid::Uuid::new_v4().to_string() }),
+                        ))
+                        .await?;
+                }
             }
+            _ => {}
         }
-    });
+    }
+}
+
+fn subscription(cmd: &str, evt: &str) -> Vec<u8> {
+    frame(1, &json!({ "cmd": cmd, "evt": evt, "nonce": uuid::Uuid::new_v4().to_string() }))
+}
+
+fn activity_frame(activity: Option<Value>) -> Vec<u8> {
+    frame(1, &json!({ "cmd": "SET_ACTIVITY", "args": { "pid": std::process::id(), "activity": activity }, "nonce": uuid::Uuid::new_v4().to_string() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switching_accounts_does_not_transfer_an_explicit_selection() {
+        let mut state = Presence { enabled: true, selection: Some(vec!["1".into()]), ..Default::default() };
+        let user = json!({"id": "1", "username": "first"});
+        assert!(state.identify(0, 0, &user));
+        assert!(state.selected(0));
+        assert!(state.identify(0, 0, &json!({"id":"2", "username":"second"})));
+        assert!(!state.selected(0));
+        assert_eq!(state.status().accounts[0].user, "second");
+        state.generation += 1;
+        assert!(!state.identify(0, 0, &user));
+        assert!(!state.selected(0));
+    }
+
+    #[test]
+    fn activity_only_reaches_selected_accounts() {
+        let mut state = Presence { enabled: true, ..Default::default() };
+        let song = serde_json::from_value(json!({"title":"Test song","artist":"Artist","playing":true,"duration":185,"position":14})).unwrap();
+        state.song = Some((song, tokio::time::Instant::now()));
+        state.clients.insert(0, ("1".into(), "first".into()));
+        state.clients.insert(1, ("2".into(), "second".into()));
+        state.clients.insert(2, ("2".into(), "duplicate".into()));
+        assert_eq!(state.status().accounts.len(), 2);
+        assert!(state.selected(0) && !state.selected(1));
+        state.selection = Some(vec!["1".into(), "2".into()]);
+        assert!(state.selected(0) && state.selected(1) && !state.selected(2));
+        assert_eq!(state.activity(0).unwrap()["details"], "Test song");
+        assert_eq!(state.activity(1).unwrap()["details"], "Test song");
+        assert!(state.activity(2).is_none());
+        state.selection = Some(vec!["2".into()]);
+        assert_eq!(state.status().id.as_deref(), Some("2"));
+        assert!(!state.selected(0));
+        state.clients.remove(&1);
+        assert!(state.selected(2));
+        state.clients.insert(2, ("3".into(), "new".into()));
+        assert!(!state.selected(2));
+        state.selection = Some(vec![]);
+        assert!(state.status().id.is_none());
+        state.enabled = false;
+        assert!(state.activity(0).is_none() && state.activity(2).is_none());
+        assert!(state.status().accounts.is_empty());
+    }
 }

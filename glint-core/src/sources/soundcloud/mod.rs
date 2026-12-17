@@ -38,14 +38,24 @@ pub struct SearchHit {
     pub track: Track,
 }
 
+fn full_track(t: &Value) -> bool {
+    let policy = t["policy"].as_str().unwrap_or_default();
+    t["streamable"] != false && !policy.eq_ignore_ascii_case("SNIP") && !policy.eq_ignore_ascii_case("BLOCK")
+}
+
+#[test]
+fn excludes_previews_from_related_tracks() {
+    assert!(!full_track(&serde_json::json!({"policy":"SNIP"})));
+    assert!(!full_track(&serde_json::json!({"policy":"block"})));
+    assert!(!full_track(&serde_json::json!({"streamable":false})));
+    assert!(full_track(&serde_json::json!({"streamable":true,"policy":"ALLOW"})));
+}
+
 pub async fn search(query: &str) -> Result<Vec<SearchHit>> {
     let body = get_json("/search/tracks", &[("q", query), ("limit", "20")]).await?;
     Ok(arr(&body["collection"])
         .iter()
-        .filter(|t| {
-            let policy = t["policy"].as_str().unwrap_or("").to_uppercase();
-            t["streamable"] != false && policy != "SNIP" && policy != "BLOCK"
-        })
+        .filter(|t| full_track(t))
         .filter(|t| trimmed(&t["user"]["username"]).is_some())
         .filter_map(|t| map_track(t).map(|track| SearchHit { track }))
         .collect())
@@ -137,9 +147,8 @@ pub async fn track(id: &str) -> Result<Track> {
 
 pub async fn radio(id: &str, k: usize) -> Result<Vec<Track>> {
     let numeric = parse_track_id(id).ok_or_else(|| Error::msg("Track is not a SoundCloud id."))?;
-    let mut out = map_tracks(&listing(&format!("/tracks/{numeric}/related"), &k.to_string()).await);
-    out.truncate(k);
-    Ok(out)
+    let related = listing(&format!("/tracks/{numeric}/related"), &k.to_string()).await;
+    Ok(related.iter().filter(|t| full_track(t)).filter_map(map_track).take(k).collect())
 }
 
 pub async fn search_people_and_sets(query: &str) -> (Vec<Value>, Vec<Value>) {

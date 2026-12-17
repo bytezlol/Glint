@@ -9,7 +9,9 @@ import clsx from "clsx";
 import { Cover } from "../components/Cover";
 import { EqBars } from "../components/TrackList";
 import { groupAlbums, HOME_LAYOUT, useLibrary, useTrackIndex } from "../lib/library";
-import { playTracks, toggle, usePlayer } from "../lib/player";
+import { playbackRevision, playerNotice, playTracks, toggle, usePlayer } from "../lib/player";
+import { homeArtists } from "../lib/artists";
+import { playlistArt } from "../lib/collectionArt";
 import { useSettings } from "../lib/settings";
 import { useCoverColor } from "../lib/color";
 import { openRef, tracksOf, type Ref } from "../lib/collections";
@@ -27,6 +29,7 @@ interface Feature {
   tracks: () => Promise<Track[]>;
 
   has(t: Track | null): boolean;
+  ref?: Ref;
   open?(): void;
 }
 
@@ -36,10 +39,11 @@ function refFeature(r: Ref): Feature {
   let cached: Track[] | null = null;
   return {
     id: `ref:${r.id}`,
+    ref: r,
     chip: r.source === "glint" ? "Your playlist" : typeName(r),
     title: r.title,
     sub: r.sub,
-    cover: r.cover,
+    cover: r.source === "glint" ? playlistArt(r.cover) : r.cover,
     seed: r.title,
     tracks: async () => (cached ??= await tracksOf(r)),
     has: (t) => !!t && !!cached?.some((x) => x.id === t.id),
@@ -60,6 +64,8 @@ export function Home() {
   const playlists = useLibrary((s) => s.playlists);
   const saved = useLibrary((s) => s.saved);
   const setHome = useLibrary((s) => s.setHome);
+  const favorites = useSettings((s) => s.taste.artists);
+  const hiddenArtists = useSettings((s) => s.hiddenArtists);
 
   const items: Feature[] = useMemo(() => {
     const out: Feature[] = [];
@@ -67,7 +73,7 @@ export function Home() {
     const last = played[0];
     const song = (t: Track, id = `song:${t.id}`): Feature => ({
       id,
-      chip: t.artists?.[0]?.name ?? t.artist.split(/s*,s*/)[0],
+      chip: t.artists?.[0]?.name ?? t.artist.split(/\s*,\s*/)[0],
       title: t.title,
       sub: t.album && t.album !== t.title ? t.album : t.artist,
       cover: t.cover,
@@ -93,6 +99,9 @@ export function Home() {
         open: () => go({ page: "album", id: a.id }),
       });
     }
+    if (!out.length && !played.length) {
+      out.push(...homeArtists(favorites, hiddenArtists).map(refFeature));
+    }
     const seen = new Set<string>();
     const rank = (f: Feature) => (layout.order.includes(f.id) ? layout.order.indexOf(f.id) : layout.order.length);
     const shown = out
@@ -109,7 +118,7 @@ export function Home() {
     const fill = songs.filter((f) => !layout.hidden.includes(f.id) && !layout.hidden.includes(`last:${f.id.slice(5)}`));
     const extra = (shown.length || fill.length ? fill : songs).slice(0, 5 - shown.length);
     return [...shown, ...extra];
-  }, [history, recent, tracks, byId, go, layout]);
+  }, [history, recent, tracks, byId, go, layout, favorites, hiddenArtists]);
 
   const tileMenu = (f: Feature, at: number): MenuItem[] => {
     const ids = items.map((x) => x.id);
@@ -158,14 +167,20 @@ export function Home() {
   const sel = items.find((i) => i.id === selId) ?? items[0];
   const color = useCoverColor(sel?.cover, sel?.seed);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const request = useRef(0);
   const isCur = !!sel?.has(cur);
 
   const start = async (f: Feature, shuffle = false) => {
     if (f.has(usePlayer.getState().current())) return toggle();
+    const revision = playbackRevision();
+    const current = ++request.current;
     setLoadingId(f.id);
     const ts = await f.tracks().catch(() => []);
+    if (current !== request.current) return;
     setLoadingId(null);
-    if (f.id.startsWith("ref:")) useLibrary.getState().touch(recent.find((r) => `ref:${r.id}` === f.id)!);
+    if (playbackRevision() !== revision) return;
+    if (!ts.length) return playerNotice(`Couldn’t load songs for ${f.title}. Try again in a moment.`);
+    if (f.ref) useLibrary.getState().touch(f.ref);
     playTracks(ts, 0, { shuffle });
   };
 
@@ -255,7 +270,7 @@ export function Home() {
                 className="hidden shrink-0 lg:block"
               >
                 <Cover
-                  src={hiRes(sel.cover)}
+                  src={sel.ref?.type === "artist" ? sel.cover : hiRes(sel.cover)}
                   seed={sel.seed}
                   className="size-[min(40vh,380px)] shadow-2xl shadow-black/60 ring-1 ring-white/10"
                   rounded="rounded-3xl"
@@ -263,7 +278,9 @@ export function Home() {
               </motion.div>
             </div>
           ) : (
-            <div className="flex-1" />
+            <div className="flex flex-1 items-center">
+              <button onClick={() => go({ page: "search" })} className="focus-ring rounded-xl bg-white px-6 py-3 font-semibold text-black">Find an artist</button>
+            </div>
           )}
 
           <div className="flex gap-4">
@@ -273,10 +290,16 @@ export function Home() {
               return (
                 <div key={i.id} onContextMenu={(e) => openMenu(e, tileMenu(i, at))} className="group relative min-w-0 flex-1">
                   <button
-                    onClick={() => setSelId(i.id)}
+                    onClick={() => {
+                      if (sel?.id !== i.id) {
+                        request.current++;
+                        setLoadingId(null);
+                        setSelId(i.id);
+                      }
+                    }}
                     onDoubleClick={() => start(i)}
                     className={clsx(
-                      "focus-ring relative block h-[150px] w-full cursor-pointer overflow-hidden rounded-2xl text-left transition duration-300",
+                      "on-art focus-ring relative block h-[150px] w-full cursor-pointer overflow-hidden rounded-2xl text-left transition duration-300",
                       on ? "shadow-2xl shadow-black/60 ring-2 ring-white" : "ring-1 ring-white/[0.08] group-hover:ring-white/25",
                     )}
                   >
@@ -304,9 +327,6 @@ export function Home() {
                 </div>
               );
             })}
-            {items.length === 0 &&
-              !layout.hidden.length &&
-              Array.from({ length: 5 }, (_, k) => <div key={k} className="h-[150px] flex-1 animate-pulse rounded-2xl bg-white/[0.04]" />)}
             <button
               onClick={() => go({ page: "library" })}
               className="focus-ring grid h-[150px] w-24 shrink-0 place-items-center rounded-2xl bg-white/[0.06] text-white/80 ring-1 ring-inset ring-white/[0.08] transition hover:bg-white/[0.12] hover:text-white"

@@ -44,7 +44,7 @@ import { DEFAULT_CUSTOM, FONTS, THEMES, themeOf, type CustomTheme } from "../lib
 import { ColorPicker } from "../components/ColorPicker";
 import { useLibrary } from "../lib/library";
 import { getAutoplay, setAutoplay, setOutputDevice, toggleSpatial, usePlayer } from "../lib/player";
-import { discordOn, setDiscordOn } from "../lib/discord";
+import { discordAccounts, discordOn, refreshDiscord, selectDiscordAccounts, setDiscordOn, signOutDiscord } from "../lib/discord";
 import { useFx } from "../lib/effects";
 import { pickImage } from "../lib/images";
 import { forgetLyricsCache } from "../lib/lyrics";
@@ -59,7 +59,7 @@ const NAV: { group: string; items: { id: Section; label: string; icon: ReactNode
     group: "You",
     items: [
       { id: "profile", label: "Profile", icon: <User />, keywords: "account name picture avatar profile" },
-      { id: "appearance", label: "Appearance", icon: <Palette />, keywords: "theme style look colors christmas snow dark modern spotify sidebar" },
+      { id: "appearance", label: "Appearance", icon: <Palette />, keywords: "theme style look colors christmas snow dark white light modern spotify sidebar pinned playlists cached songs files device" },
     ],
   },
   {
@@ -74,7 +74,7 @@ const NAV: { group: string; items: { id: Section; label: string; icon: ReactNode
     group: "Integrations",
     items: [
       { id: "youtube", label: "YouTube", icon: <Youtube />, keywords: "sign in account age restricted" },
-      { id: "discord", label: "Discord", icon: <Gamepad2 />, keywords: "rich presence status activity listening" },
+      { id: "discord", label: "Discord", icon: <Gamepad2 />, keywords: "rich presence status activity listening accounts switch sign out logout link" },
     ],
   },
   {
@@ -91,7 +91,7 @@ const TITLES: Record<Section, [string, string]> = {
   playback: ["Playback", "Queue behavior, click actions and audio output."],
   sound: ["Sound", "Equalizer, 3D audio and effects."],
   shortcuts: ["Shortcuts", "Keyboard shortcuts in Glint."],
-  youtube: ["YouTube", "Sign in so age-restricted songs play."],
+  youtube: ["YouTube", "Use your account for songs that require sign-in."],
   discord: ["Discord", "Show what you're listening to on your Discord status."],
   storage: ["Cache & Storage", "What Glint keeps on this computer, and how much."],
   about: ["About", "Glint, a clean desktop music player."],
@@ -207,15 +207,16 @@ function Row({ icon, title, hint, children }: { icon?: ReactNode; title: ReactNo
   );
 }
 
-function Toggle({ on, onChange }: { on: boolean; onChange(v: boolean): void }) {
+function Toggle({ on, onChange, label }: { on: boolean; onChange(v: boolean): void; label?: string }) {
   return (
     <button
       role="switch"
+      aria-label={label}
       aria-checked={on}
       onClick={() => onChange(!on)}
       className={clsx("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-white" : "bg-white/15")}
     >
-      <span className={clsx("absolute top-1 size-5 rounded-full transition-all", on ? "left-6 bg-black" : "left-1 bg-white/70")} />
+      <span className={clsx("absolute top-1 size-5 rounded-full transition-all", on ? "left-6 bg-inverse" : "left-1 bg-white/70")} />
     </button>
   );
 }
@@ -627,7 +628,12 @@ function AppearanceSection() {
   const theme = useSettings((s) => s.theme);
   const snow = useSettings((s) => s.snowfall) ?? !!themeOf(theme).snow;
   const sidebar = useSettings((s) => s.sidebar);
+  const hidden = useSettings((s) => s.sidebarHidden);
+  const pinnedOnly = useSettings((s) => s.sidebarPinnedOnly);
   const set = useSettings((s) => s.set);
+  const shortcut = (id: string, label: string) => (
+    <Toggle label={label} on={!hidden.includes(id)} onChange={(on) => set({ sidebarHidden: on ? hidden.filter((item) => item !== id) : [...hidden, id] })} />
+  );
   return (
     <>
       <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
@@ -663,9 +669,18 @@ function AppearanceSection() {
         ))}
       </div>
       {theme === "custom" && <CustomEditor />}
-      <Card>
-        <Row title="Sidebar" hint="Quick links to your pages, Liked songs and playlists on the left. You can also use the button in the top left corner.">
-          <Toggle on={sidebar} onChange={(v) => set({ sidebar: v })} />
+      <Card title="Sidebar">
+        <Row title="Show sidebar" hint="You can also toggle it from the top left corner.">
+          <Toggle label="Show sidebar" on={sidebar} onChange={(v) => set({ sidebar: v })} />
+        </Row>
+        <Row title="Cached songs" hint="Show the cached songs shortcut in the sidebar.">
+          {shortcut("cached", "Cached songs")}
+        </Row>
+        <Row title="Files on this device" hint="Show the local files shortcut in the sidebar.">
+          {shortcut("local", "Files on this device")}
+        </Row>
+        <Row title="Only pinned playlists" hint="Right-click a playlist to pin it. You’ll always see Liked songs.">
+          <Toggle label="Only pinned playlists" on={pinnedOnly} onChange={(sidebarPinnedOnly) => set({ sidebarPinnedOnly })} />
         </Row>
       </Card>
       <Card>
@@ -976,7 +991,7 @@ function YoutubeSection() {
       <Row
         icon={yt.state === "signed-in" && yt.photo ? <img src={yt.photo} alt="" className="size-10 rounded-xl object-cover" /> : <Youtube />}
         title={yt.state === "signed-in" ? `Signed in${yt.name ? ` as ${yt.name}` : ""}` : "Not signed in"}
-        hint="You enter a short code on Google's device page; Glint never sees your password."
+        hint={yt.state === "signed-in" ? "Glint can try your account if a song needs sign-in." : "Enter a short code on Google’s device page. Glint never sees your password."}
       >
         {yt.state === "signed-in" ? (
           <Small onClick={() => window.glint?.youtube?.signOut()}>Sign out</Small>
@@ -984,7 +999,8 @@ function YoutubeSection() {
           <Small onClick={openYoutubeSignIn}>Sign in</Small>
         )}
       </Row>
-      <Row title="Ask to sign in" hint="Offer to sign in when a song needs your account instead of skipping it.">
+      <Row title="Backup playback" hint="If a stream fails, Glint looks for the same recording on YouTube Music, SoundCloud and Audius." />
+      <Row title="Ask to sign in" hint="Offer to sign in when a song you select needs your account. Autoplay continues without a prompt.">
         <Toggle on={ytAskSignIn} onChange={(v) => set({ ytAskSignIn: v })} />
       </Row>
       <Row title="Audio quality" hint="Data saver streams lighter audio and starts songs faster on slow connections.">
@@ -1001,34 +1017,76 @@ function YoutubeSection() {
   );
 }
 
-function DiscordRow() {
+function DiscordRow({ accounts = false }: { accounts?: boolean }) {
   const [on, setOn] = useState(discordOn);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<DiscordStatus | null>(null);
+  const [linked, setLinked] = useState<Pick<GateStatus, "user" | "verified" | "authorized"> | null>(null);
+  const gate = window.glint?.gate;
   useEffect(() => {
-    const read = () =>
-      window.glint?.discord
-        ?.status()
-        .then((s) =>
-          setStatus(
-            s.state === "connected"
-              ? `Connected${s.user ? ` as ${s.user}` : ""}`
-              : s.state === "no-discord"
-                ? "Discord isn't open"
-                : s.state === "connecting"
-                  ? "Connecting…"
-                  : s.state === "no-app-id"
-                    ? "No app ID"
-                    : "Off",
-          ),
-        );
+    let alive = true;
+    const read = () => window.glint?.discord?.status().then((s) => alive && setStatus(s)).catch(() => {});
     read();
-    const t = setInterval(read, 3000);
-    return () => clearInterval(t);
-  }, []);
+    const timer = setInterval(read, 2000);
+    const update = ({ user, verified, authorized }: GateStatus) => {
+      if (alive) setLinked({ user, verified, authorized });
+    };
+    if (accounts) void gate?.status().then(update).catch(failed);
+    const stop = accounts && gate?.onStatus(update);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      if (stop) stop();
+    };
+  }, [accounts, gate]);
+
+  const clients = status?.accounts ?? [];
+  const selected = clients.filter((a) => a.selected);
+  const summary = !on ? "Off" : !clients.length ? "Open Discord on this computer" : selected.length ? selected.map((a) => `@${a.user}`).join(", ") : "No accounts selected";
+  const choose = (ids: string[]) => {
+    selectDiscordAccounts(ids);
+    setStatus((s) => s && { ...s, accounts: s.accounts.map((a) => ({ ...a, selected: ids.includes(a.id) })) });
+  };
+  const disconnect = async (relink = false) => {
+    await signOutDiscord();
+    setOn(false);
+    setStatus(null);
+    setLinked(null);
+    if (relink) await gate?.start();
+  };
+  const connected = linked?.verified || linked?.authorized;
   return (
-    <Row icon={<Gamepad2 />} title="Discord" hint={`“Listening to Glint” on your status · ${status}`}>
-      <Toggle on={on} onChange={(v) => (setDiscordOn(v), setOn(v))} />
-    </Row>
+    <>
+      {accounts && gate && (
+        <Row icon={<Gamepad2 />} title={linked?.user ? `Linked Discord · ${linked.user}` : "Discord account"}
+          hint={connected ? "Signing out or switching clears the link on this device and stops activity sharing." : "Choose the account in your browser. Listening activity uses Discord on this computer."}>
+          <div className="flex items-center gap-2">
+            {(connected || on) && <Small onClick={() => void disconnect().catch(failed)}>Sign out</Small>}
+            <Small onClick={() => void (connected ? disconnect(true) : gate.start()).catch(failed)}>{connected ? "Switch account" : "Link account"}</Small>
+          </div>
+        </Row>
+      )}
+      <Row icon={accounts ? undefined : <Gamepad2 />} title="Discord activity" hint={summary}>
+        <Toggle on={on} onChange={(v) => (setDiscordOn(v), setOn(v))} />
+      </Row>
+      {accounts && on && (
+        <>
+          <Row title="Share listening activity" hint="Choose one or more accounts. Open each in a separate Discord desktop client. Refresh after switching accounts in Discord.">
+            <Small onClick={() => { setStatus(null); refreshDiscord(); }}>Refresh</Small>
+          </Row>
+          {clients.map((account) => (
+            <Row key={account.id} title={`@${account.user}`} hint={account.selected ? "Sharing enabled" : "Activity hidden"}>
+              <div className="flex items-center gap-3">
+                {clients.length > 1 && <Small onClick={() => choose([account.id])}>Only this account</Small>}
+                <Toggle on={account.selected} onChange={(enable) => {
+                  const ids = discordAccounts() ?? selected.map((a) => a.id);
+                  choose(enable ? [...ids, account.id] : ids.filter((id) => id !== account.id));
+                }} />
+              </div>
+            </Row>
+          ))}
+        </>
+      )}
+    </>
   );
 }
 
@@ -1047,7 +1105,7 @@ function DiscordSection() {
   const change = (patch: Partial<DiscordLook>) => set({ discord: { ...look, ...patch } });
   return (
     <Card>
-      <DiscordRow />
+      <DiscordRow accounts />
       <Row title="Status line" hint="What your Discord status shows next to your name.">
         <Segmented
           value={look.status}
@@ -1204,8 +1262,13 @@ function AboutSection() {
   useEffect(() => void window.glint?.appInfo().then(setInfo), []);
   const check = async () => {
     setChecking("busy");
-    const update = await checkForUpdates(true);
-    setChecking(update ? "idle" : "latest");
+    try {
+      const update = await checkForUpdates(true);
+      setChecking(update ? "idle" : "latest");
+    } catch {
+      setChecking("idle");
+      notify("Couldn’t check for updates. Try again in a moment.");
+    }
   };
   return (
     <>
@@ -1219,7 +1282,7 @@ function AboutSection() {
           {info && (
             <span className="flex items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1.5 text-sm font-bold">
               <span className="size-2 rounded-full bg-emerald-400" /> v{info.version}
-              {info.build > 0 && <span className="font-medium text-white/40">· {info.build}</span>}
+              <span className="font-medium text-white/40">· {info.build > 0 ? `Build ${info.build}` : "Development"}</span>
             </span>
           )}
         </div>

@@ -57,7 +57,7 @@ function List({ items, x, y, nested }: { items: MenuItem[]; x: number; y: number
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.1 }}
       style={{ left: pos.x, top: pos.y }}
-      className="fixed z-[80] w-60 origin-top-left rounded-xl border border-white/10 bg-[#1c1c1f]/98 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl"
+      className="fixed z-[80] w-60 origin-top-left rounded-xl border border-white/10 bg-popover/98 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl"
       onContextMenu={(e) => e.preventDefault()}
     >
       {items.map((it, i) =>
@@ -112,7 +112,7 @@ function Sheet({ items }: { items: MenuItem[] }) {
         dragConstraints={{ top: 0, bottom: 0 }}
         dragElastic={{ top: 0, bottom: 0.6 }}
         onDragEnd={(_, info) => (info.offset.y > 90 || info.velocity.y > 500) && closeMenu()}
-        className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-3xl bg-[#1c1c1f] px-2 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-2"
+        className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-3xl bg-popover px-2 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-2"
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/25" />
         {trail.length > 0 && (

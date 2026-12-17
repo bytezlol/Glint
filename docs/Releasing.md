@@ -22,6 +22,8 @@ For fixes and small changes, without changing the version number.
 
 1. Push your changes to `main`.
 2. On GitHub, open **Actions → Release → Run workflow**.
-3. Write what changed, one item per line, and click **Run workflow**.
+3. Write what changed, one item per line. Select **Publish this build without a Glint Discord announcement** for a quiet update, then click **Run workflow**.
 
-The workflow rebuilds the app from `main`, replaces the installer on the current version's release and adds your notes on top of its changelog. Every build carries a build number (Settings → About shows it), so Glint offers the update even though the version stays the same.
+For quiet updates the release keeps the last announced build in a separate `discord-glint-build` marker. The Glint bot reads the first `glint-build:` value in the notes. The desktop updater reads only the standalone `glint-build` comment. The next normal update removes the Discord marker.
+
+The workflow chooses a build number higher than the published one, then stages all three desktop packages before replacing the current release assets and notes. Glint checks the new build number even when the version stays the same. Use **Settings → About → Check for updates** to check immediately. Automatic checks run at startup and every six hours, then wait until playback and buffering stop before installing a same-version update.

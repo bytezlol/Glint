@@ -5,6 +5,12 @@ export const sourcesAvailable = () => !!window.glint?.sources;
 
 export const isStreamed = (t: Pick<Track, "kind">) => t.kind === "youtube" || t.kind === "soundcloud";
 
+export const streamQuery = (t: Track) => new URLSearchParams({
+  title: t.title,
+  artist: t.artists?.[0]?.name || t.artist,
+  duration: String(t.duration),
+}).toString();
+
 export function toTrack(r: RemoteTrack): Track {
   return {
     id: r.id,
@@ -33,13 +39,19 @@ function bridge() {
   return s;
 }
 
+let hoverTimer: number | undefined;
+
 export const sources = {
   search: (q: string, source: StreamSource | "all" = "all") => bridge().search(q, source),
   page: (id: string) => bridge().page(id),
   radio: async (id: string) => (await bridge().radio(id)).map(toTrack),
-  prefetch: (id: string) => window.glint?.sources?.prefetch(id),
+  prefetch: (t: Track) => window.glint?.sources?.prefetch(t.id, streamQuery(t)),
 
-  warm: (id: string) => window.glint?.sources?.warm(id),
+  warm: (t: Track) => window.glint?.sources?.warm(t.id, streamQuery(t)),
+  hover: (t: Track) => {
+    clearTimeout(hoverTimer);
+    hoverTimer = window.setTimeout(() => sources.warm(t), 250);
+  },
 };
 
 export const sourceLabel = (s: string) =>

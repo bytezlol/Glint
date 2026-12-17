@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { Track } from "./types";
 import { patchCurrent, usePlayer } from "./player";
+import { useQuery } from "./sources";
 
 export interface Station {
   id: string;
@@ -13,34 +14,30 @@ export interface Station {
   lastPlaying: string;
 }
 
-let cache: Promise<Station[]> | null = null;
-
 export function fetchStations(): Promise<Station[]> {
-  cache ??= fetch("https://api.somafm.com/channels.json")
-    .then((r) => r.json())
+  return fetch("https://api.somafm.com/channels.json", { signal: AbortSignal.timeout(10000) })
+    .then((r) => {
+      if (!r.ok) throw new Error("Radio directory unavailable");
+      return r.json();
+    })
     .then((j: { channels: Record<string, string>[] }) =>
       j.channels
         .filter((c) => !/holiday|news|spoken/.test(c.genre) && c.id !== "scanner")
         .map((c) => ({
           id: c.id, title: c.title, description: c.description, genre: c.genre.split("|")[0], dj: c.dj,
-          image: c.xlimage || c.largeimage || c.image, listeners: Number(c.listeners) || 0, lastPlaying: c.lastPlaying ?? "",
+          image: c.largeimage || c.image || c.xlimage, listeners: Number(c.listeners) || 0, lastPlaying: c.lastPlaying ?? "",
         }))
         .sort((a, b) => b.listeners - a.listeners),
     )
-    .catch((e) => {
-      cache = null;
-      throw e;
+    .then((stations) => {
+      if (!stations.length) throw new Error("Radio directory is empty");
+      return stations;
     });
-  return cache;
 }
 
 export function useStations() {
-  const [stations, setStations] = useState<Station[] | null>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    fetchStations().then(setStations, () => setError(true));
-  }, []);
-  return { stations, error };
+  const { data: stations, error } = useQuery("radio:somafm:stations", fetchStations, 5 * 60_000);
+  return { stations, error: !!error };
 }
 
 export function stationTrack(s: Station): Track {

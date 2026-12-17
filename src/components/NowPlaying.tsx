@@ -16,7 +16,7 @@ import { useCoverColor } from "../lib/color";
 import { fmtTime } from "../lib/types";
 import { exportCard } from "../lib/cards";
 import { hiRes } from "../lib/sources";
-import { media } from "../lib/media";
+import { artwork } from "../lib/media";
 
 export function NowPlaying() {
   const open = usePlayer((s) => s.nowPlayingOpen);
@@ -113,7 +113,7 @@ function Inner() {
             className="absolute left-[8%] top-1/2 size-[46vw] -translate-y-1/2 rounded-full blur-[120px] transition-[background] will-change-transform"
             style={{ background: color }}
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-black/50 to-black/80" />
+          <div className="absolute inset-0 bg-gradient-to-r from-inverse/40 via-inverse/50 to-inverse/80" />
 
           <div className="relative grid h-full grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-12 px-16 pb-12 pt-16">
             <div className="flex flex-col justify-center">
@@ -452,7 +452,7 @@ const TICKS = [45, 135, 225, 315].map((a) => [51 + 8.9 * Math.cos((a * Math.PI) 
 
 function MiniDisc({ cover, playing, gray }: { cover: string | null; playing: boolean; gray: boolean }) {
   const id = useId().replace(/:/g, "");
-  const src = cover ? media(hiRes(cover) ?? cover) : null;
+  const src = cover ? artwork(hiRes(cover) ?? cover) : null;
   return (
     <svg viewBox="0 0 100 100" className="size-[min(38vh,400px)] drop-shadow-[0_20px_40px_rgb(0_0_0/0.6)]">
       <defs>
@@ -535,7 +535,7 @@ function spot(seed: number) {
 function GlowStage({ word, at }: { word?: string; at: number }) {
   const pos = spot(at);
   return (
-    <div className="absolute inset-0 overflow-hidden bg-black">
+    <div className="on-art absolute inset-0 overflow-hidden bg-black">
       {DUST.map((d, i) => (
         <span
           key={i}
@@ -646,7 +646,7 @@ function SyncedLyrics({
     <>
       {picking && (
         <div className="absolute inset-x-0 bottom-4 z-10 flex justify-center">
-          <div className="flex items-center gap-2 rounded-2xl bg-[#1c1c1f]/95 p-2 pl-4 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
+          <div className="flex items-center gap-2 rounded-2xl bg-popover/95 p-2 pl-4 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
             <span className="mr-2 text-sm text-white/70">
               {picked.length ? `${picked.length} line${picked.length === 1 ? "" : "s"} picked` : "Click the lines for your card"}
             </span>
@@ -788,7 +788,7 @@ function LyricsTools({ t, source, onTapSync }: { t: { id: string; title: string;
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="w-72 rounded-2xl bg-[#1c1c1f]/95 p-4 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl"
+            className="w-72 rounded-2xl bg-popover/95 p-4 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl"
           >
             <p className="text-sm font-semibold">Lyrics timing</p>
             <p className="mt-0.5 text-xs text-white/50">Lines early or late? Nudge them, or click the line being sung.</p>
@@ -828,7 +828,7 @@ function LyricsTools({ t, source, onTapSync }: { t: { id: string; title: string;
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="w-[380px] rounded-3xl bg-[#1c1c1f]/95 p-5 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl"
+            className="w-[380px] rounded-3xl bg-popover/95 p-5 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl"
           >
             <p className="text-lg font-bold">Report lyrics</p>
             <p className="mt-0.5 truncate text-sm text-white/45">

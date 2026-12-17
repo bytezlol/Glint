@@ -8,6 +8,7 @@ import { useSettings } from "../lib/settings";
 import { playTracks, playerNotice } from "../lib/player";
 import { buildWave, WAVE_DISCOVERY, waveStyles } from "../lib/wave";
 import type { Discovery } from "../lib/taste";
+import { WaveDots } from "./WaveDots";
 
 function useStart() {
   const [busy, setBusy] = useState(false);
@@ -50,7 +51,7 @@ function Tune({ onClose }: { onClose(): void }) {
       onClick={() => setStyle(id)}
       className={clsx(
         "inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-bold transition",
-        style === id ? "bg-accent/20 text-white ring-1 ring-inset ring-accent/40" : "bg-white/[0.06] text-white/70 hover:bg-white/[0.1] hover:text-white",
+        style === id ? "bg-white/15 text-white ring-1 ring-inset ring-white/15" : "bg-white/[0.06] text-white/70 hover:bg-white/[0.1] hover:text-white",
       )}
     >
       {style === id && <Check className="size-4" />}
@@ -64,12 +65,15 @@ function Tune({ onClose }: { onClose(): void }) {
         initial={{ scale: 0.96, y: 8 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.96, y: 8 }}
-        className="max-h-[90dvh] w-[min(440px,94vw)] overflow-y-auto rounded-3xl bg-[#1c1c1e] p-6 shadow-2xl ring-1 ring-inset ring-white/[0.08]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configure My Wave"
+        className="max-h-[90dvh] w-[min(440px,94vw)] overflow-y-auto rounded-3xl bg-popover p-6 shadow-2xl ring-1 ring-inset ring-white/[0.08]"
       >
         <div className="mb-5 flex items-start justify-between">
           <div>
             <h2 className="text-xl font-bold">Configure My Wave</h2>
-            <p className="mt-1 text-sm text-white/50">Choose a corner of your taste and how fresh the mix feels</p>
+            <p className="mt-1 text-sm text-white/50">Choose a style and how much new music to hear.</p>
           </div>
           <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full text-white/50 hover:bg-white/[0.08] hover:text-white">
             <X className="size-4" />
@@ -104,7 +108,7 @@ function Tune({ onClose }: { onClose(): void }) {
           <button
             onClick={() => void play()}
             disabled={busy}
-            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-accent text-[15px] font-bold text-black transition hover:brightness-110 disabled:opacity-60"
+            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-[15px] font-bold text-black transition hover:bg-white/90 disabled:opacity-60"
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4 fill-black" />}
             Play
@@ -117,27 +121,21 @@ function Tune({ onClose }: { onClose(): void }) {
 
 export function MyWave() {
   const [tuning, setTuning] = useState(false);
+  const light = useSettings((s) => s.theme === "white");
   const { busy, start } = useStart();
   return (
-    <section className="relative mb-12 overflow-hidden rounded-3xl px-8 py-9">
-      <div
-        className="pointer-events-none absolute inset-0 -z-10"
-        style={{
-          background:
-            "radial-gradient(70% 120% at 85% 30%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 60%), radial-gradient(50% 90% at 20% 100%, rgba(255,255,255,0.05), transparent)",
-        }}
-      />
-      <h2 className="text-[44px] font-black leading-[0.9] tracking-tight">
+    <section className="wave-banner relative isolate mb-12 overflow-hidden rounded-3xl px-8 py-9 ring-1 ring-inset ring-white/[0.07]">
+      <WaveDots light={light} />
+      <h2 className="wave-heading text-[42px] font-extrabold leading-[1.03] tracking-[-0.06em]">
         My
         <br />
-        <span className="text-[64px] text-accent">Wave</span>
+        <span className="text-[70px]">Wave</span>
       </h2>
-      <p className="mt-3 max-w-sm text-sm text-white/55">Discover new songs based on your playlists, likes and listening history.</p>
-      <div className="mt-5 flex gap-2">
+      <div className="mt-7 flex gap-2">
         <button
           onClick={() => void start()}
           disabled={busy}
-          className="flex h-10 w-36 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-black transition hover:brightness-110 disabled:opacity-60"
+          className="focus-ring flex h-10 w-36 items-center justify-center gap-2 rounded-xl bg-white text-sm font-bold text-black transition hover:bg-white/90 disabled:opacity-60"
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4 fill-black" />}
           Play
@@ -145,7 +143,7 @@ export function MyWave() {
         <button
           onClick={() => setTuning(true)}
           aria-label="Configure My Wave"
-          className="grid size-10 place-items-center rounded-xl bg-white/[0.08] transition hover:bg-white/[0.14]"
+          className="focus-ring grid h-10 w-14 place-items-center rounded-xl bg-white/[0.11] transition hover:bg-white/[0.18]"
         >
           <SlidersHorizontal className="size-4" />
         </button>

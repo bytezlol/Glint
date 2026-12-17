@@ -66,7 +66,7 @@ export function TitleBar() {
   }, [goBack, goForward]);
 
   const tab: Page =
-    route.page === "item" || route.page === "album" || route.page === "playlist" || ["liked", "recent", "local"].includes(route.page)
+    route.page === "item" || route.page === "album" || route.page === "playlist" || ["liked", "recent", "local", "cached"].includes(route.page)
       ? "library"
       : (route.page as Page);
   const showSearch = route.page !== "home" && route.page !== "search";
@@ -91,6 +91,7 @@ export function TitleBar() {
         <button onClick={() => go({ page: "home" })} className="focus-ring rounded-lg p-1">
           <Logo />
         </button>
+        {import.meta.env.VITE_GLINT_PREVIEW === "1" && <span className="rounded-md bg-amber-300/10 px-2 py-1 text-[10px] font-bold tracking-wider text-amber-200">DEV</span>}
         {canBack && route.page !== "home" && (
           <button
             onClick={goBack}
@@ -190,7 +191,7 @@ export function Switch({ on, onChange }: { on: boolean; onChange(v: boolean): vo
       onClick={() => onChange(!on)}
       className={clsx("relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition", on ? "bg-white" : "bg-white/15")}
     >
-      <span className={clsx("absolute top-0.5 size-4 rounded-full transition-all", on ? "left-[18px] bg-black" : "left-0.5 bg-white/80")} />
+      <span className={clsx("absolute top-0.5 size-4 rounded-full transition-all", on ? "left-[18px] bg-inverse" : "left-0.5 bg-white/80")} />
     </button>
   );
 }

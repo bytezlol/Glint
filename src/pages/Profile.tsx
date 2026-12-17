@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { ArrowUpRight, Disc3, ListMusic, Pencil } from "lucide-react";
+import { ArrowUpRight, Disc3, Pencil } from "lucide-react";
+import { playlistArt } from "../lib/collectionArt";
 import { Cover } from "../components/Cover";
 import { CardPlayButton } from "../components/Shelf";
 import { TrackNumber, TrackPlayCover } from "../components/TrackList";
@@ -118,13 +119,7 @@ function TheirPlaylists({ handle }: { handle: string }) {
                 className="focus-ring shrink-0 rounded-md"
                 aria-label={`Play ${p.name}`}
               >
-                {p.cover ? (
-                  <Cover src={p.cover} seed={p.name} className="size-11" rounded="rounded-md" mark={false} />
-                ) : (
-                  <span className="grid size-11 place-items-center rounded-md bg-white/[0.08]">
-                    <ListMusic className="size-5 text-white/60" />
-                  </span>
-                )}
+                <Cover src={playlistArt(p.cover)} className="size-11" rounded="rounded-md" />
               </button>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{p.name}</span>
@@ -404,13 +399,7 @@ export function Profile({ user }: { user?: GlintUser }) {
                                 tracks.length > 0 && "pr-16",
                               )}
                             >
-                              {p.cover ? (
-                                <Cover src={p.cover} seed={p.name} className="size-11 shrink-0" rounded="rounded-md" mark={false} />
-                              ) : (
-                                <span className="grid size-11 shrink-0 place-items-center rounded-md bg-white/[0.08]">
-                                  <ListMusic className="size-5 text-white/60" />
-                                </span>
-                              )}
+                              <Cover src={playlistArt(p.cover)} className="size-11 shrink-0" rounded="rounded-md" />
                               <span className="min-w-0">
                                 <span className="block truncate font-semibold">{p.name}</span>
                                 <span className="block text-sm text-white/50">{p.trackIds.length} songs</span>

@@ -1,6 +1,6 @@
 import { useSettings } from "./settings";
 
-export type ThemeId = "glint" | "custom" | "cover" | "modern" | "spotify" | "midnight" | "amoled" | "sunset" | "ocean" | "rose" | "forest" | "retro" | "christmas";
+export type ThemeId = "glint" | "white" | "custom" | "cover" | "modern" | "spotify" | "midnight" | "amoled" | "sunset" | "ocean" | "rose" | "forest" | "retro" | "christmas";
 
 export interface Theme {
   id: ThemeId;
@@ -77,6 +77,7 @@ function customTheme(c: CustomTheme): Theme {
 
 export const THEMES: Theme[] = [
   { id: "glint", name: "Glint", hint: "The original", bg: "#0a0a0c", panel: "#0e0e10", surface: "#111114", surface2: "#17171b", accent: "#a6e46c" },
+  { id: "white", name: "White", hint: "Soft grays and black ink", bg: "#ffffff", panel: "#f7f7f8", surface: "#f4f4f6", surface2: "#e5e5e9", accent: "#141417", fg: "#151518", muted: "#575861", faint: "#70717b" },
   { id: "custom", name: "Your own", hint: "Make Glint look your way", bg: "#0a0a0c", panel: "#0e0e10", surface: "#111114", surface2: "#17171b", accent: "#a6e46c", glow: glowOf(["#7c9cff", "#ff7aa8"]) },
   {
     id: "cover", name: "Match song", hint: "Colors follow the cover art", bg: "#1f1712", panel: "#191310", surface: "#241b15", surface2: "#30241c", accent: "#e0a878",

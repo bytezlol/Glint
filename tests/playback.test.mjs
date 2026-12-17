@@ -20,6 +20,7 @@ globalThis.Audio = class extends EventTarget {
     audio.push(this);
   }
   pause() { this.dispatchEvent(new Event("pause")); }
+  load() { this.error = null; }
   async play() { this.dispatchEvent(new Event("playing")); }
 };
 
@@ -37,6 +38,7 @@ const { useLibrary } = await load("library");
 const { useStats } = await load("stats");
 const { useSettings } = await load("settings");
 const { useBlocked } = await load("blocked");
+const discord = await load("discord");
 const state = player.usePlayer.getState;
 const song = (id, artist = id, title = id) => ({ id, artist, title, src: id, kind: "youtube", duration: 180 });
 const ids = (tracks = state().queue) => tracks.map((t) => t.id);
@@ -44,6 +46,9 @@ const seed = song("seed");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 beforeEach(() => {
+  delete window.glint;
+  audio[0].error = null;
+  audio[0].currentTime = 0;
   player.setAutoplay(false);
   for (const store of [player.usePlayer, useLibrary, useStats, useSettings, useBlocked]) store.setState(store.getInitialState(), true);
   storage.clear();
@@ -182,4 +187,256 @@ test("an explicit playlist plays in order and autoplay off stops at the end", as
   assert.equal(state().current().id, "last");
   assert.equal(state().playing, false);
   assert.equal(requests, 0);
+});
+
+const streamed = (id) => ({ ...song(id), src: `glint-media://stream/${encodeURIComponent(id)}` });
+const failed = async () => {
+  audio[0].dispatchEvent(new Event("error"));
+  await tick();
+};
+
+test("a cold first play retries in place without prefetching or consuming the queue", async (t) => {
+  const pending = [];
+  window.glint = { sources: {
+    why: async () => "Network timed out",
+    prefetch: (id) => pending.push("download " + id),
+    warm: (id) => pending.push("prepare " + id),
+  } };
+  const play = t.mock.method(audio[0], "play", async () => {});
+  player.setAutoplay(false);
+  player.playTracks([streamed("sc:1"), streamed("sc:2"), streamed("sc:3")]);
+  await failed();
+  assert.match(audio[0].src, /restart=1/);
+  assert.equal(state().index, 0);
+  await failed();
+  assert.match(state().error, /retry/);
+  assert.equal(state().index, 0);
+  assert.deepEqual(pending, []);
+  assert.deepEqual(useLibrary.getState().history, []);
+  play.mock.restore();
+  player.play();
+  assert.deepEqual(pending, ["download sc:2", "prepare sc:3"]);
+  assert.equal(state().current().id, "sc:1");
+  assert.equal(state().playing, true);
+});
+
+test("a short preview ending retries the full recording before advancing", async (t) => {
+  player.setAutoplay(false);
+  window.glint = { sources: { why: async () => null, prefetch() {} } };
+  t.after(() => { audio[0].duration = 180; });
+  player.playTracks([streamed("sc:4"), streamed("sc:5")]);
+  audio[0].currentTime = audio[0].duration = 30;
+  audio[0].dispatchEvent(new Event("ended"));
+  await tick();
+  assert.equal(state().index, 0);
+  assert.match(audio[0].src, /recovery=1/);
+  audio[0].duration = 180;
+  audio[0].dispatchEvent(new Event("loadedmetadata"));
+  audio[0].dispatchEvent(new Event("ended"));
+  assert.equal(state().index, 1);
+});
+
+test("an autoplay permission error waits for Play on the same song", async (t) => {
+  player.setAutoplay(false);
+  t.mock.method(audio[0], "play", async () => { throw new DOMException("User action required", "NotAllowedError"); });
+  player.playTracks([streamed("sc:4"), streamed("sc:5")]);
+  await tick();
+  assert.equal(state().index, 0);
+  assert.equal(state().buffering, false);
+  assert.match(state().error, /Press Play/);
+});
+
+test("Home has playable artists without any setup, history or artist lookup", async () => {
+  const { homeArtists } = await load("artists");
+  const artists = homeArtists([], []);
+  assert.ok(artists.length >= 5);
+  assert.ok(artists.every((a) => /^UC[\w-]{22}$/.test(a.id) && a.cover && a.title && a.type === "artist"));
+  const picks = homeArtists([{ name: artists[3].title }], [artists[0].title.toLowerCase()]);
+  assert.equal(picks[0].id, artists[3].id);
+  assert.ok(!picks.some((a) => a.id === artists[0].id));
+  assert.equal(new Set(ids(picks)).size, picks.length);
+});
+
+test("Radio renders cached stations on first paint and requests medium artwork", async (t) => {
+  const { fetchStations, useStations } = await load("radio");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const channels = [{ title: "Test Station", id: "test", genre: "indie", largeimage: "medium", xlimage: "huge" }];
+  t.mock.method(globalThis, "fetch", async () => Response.json({ channels }));
+  const stations = await fetchStations();
+  assert.equal(stations[0].image, "medium");
+  localStorage.setItem("glint-q:radio:somafm:stations", JSON.stringify(stations));
+  const view = () => useStations().stations?.[0]?.title ?? "Loading";
+  assert.equal(renderToStaticMarkup(createElement(view)), "Test Station");
+});
+
+test("prefetch and playback keep the same matching details even when the catalog is unavailable", async () => {
+  const calls = [];
+  window.glint = { sources: { prefetch: (...args) => calls.push(args) } };
+  player.setAutoplay(false);
+  const track = { ...streamed("sc:123"), title: "Test? & ++", artists: [{ name: "Artist / 音楽" }] };
+  player.playTracks([seed, track]);
+  assert.equal(calls[0][0], track.id);
+  const query = new URLSearchParams(calls[0][1]);
+  assert.equal(query.get("artist"), track.artists[0].name);
+  assert.equal(query.get("title"), track.title);
+  assert.equal(query.get("duration"), "180");
+  await player.next();
+  assert.equal(audio[0].src, track.src + "?" + calls[0][1]);
+});
+
+test("a decoder error retries the track once and resumes at its previous position", async () => {
+  window.glint = { sources: { why: async () => null, prefetch() {} } };
+  player.setAutoplay(false);
+  player.playTracks([streamed("sc:1"), streamed("sc:2")]);
+  audio[0].currentTime = 32;
+  await failed();
+  assert.equal(state().index, 0);
+  assert.match(audio[0].src, /recovery=1/);
+  audio[0].currentTime = 0;
+  audio[0].dispatchEvent(new Event("loadedmetadata"));
+  assert.equal(audio[0].currentTime, 32);
+  await failed();
+  assert.equal(state().index, 1);
+  assert.doesNotMatch(audio[0].src, /recovery/);
+});
+
+test("a failed final track waits for pending radio and skips just the unavailable recording", async () => {
+  window.glint = { sources: { why: async () => "Unavailable", prefetch() {} } };
+  const radio = Promise.withResolvers();
+  sources.radio = () => radio.promise;
+  player.playSong(seed);
+  await failed();
+  assert.equal(state().buffering, true);
+  radio.resolve([song("next")]);
+  await tick();
+  assert.equal(state().current().id, "next");
+  assert.equal(state().playing, true);
+});
+
+test("pausing or choosing another song cancels a late playback failure", async () => {
+  const reason = Promise.withResolvers();
+  window.glint = { sources: { why: () => reason.promise, prefetch() {} } };
+  player.setAutoplay(false);
+  player.playTracks([seed, song("skip")]);
+  await failed();
+  player.pause();
+  reason.resolve("Unavailable");
+  await tick();
+  assert.equal(state().index, 0);
+  assert.equal(state().playing, false);
+  player.play();
+  audio[0].dispatchEvent(new Event("error"));
+  player.playSong(song("picked"));
+  await tick();
+  assert.equal(state().current().id, "picked");
+  assert.equal(state().error, null);
+});
+
+test("consecutive failures stop before draining the queue and Play retries in place", async () => {
+  window.glint = { sources: { why: async () => "Unavailable", prefetch() {}, warm() {} } };
+  player.setAutoplay(false);
+  player.playTracks([seed, song("a"), song("b"), song("c"), song("d")]);
+  for (let i = 0; i < 3; i++) await failed();
+  assert.equal(state().index, 2);
+  assert.match(state().error, /retry/);
+  assert.equal(state().playing, false);
+  audio[0].error = { code: 4 };
+  player.play();
+  assert.equal(state().current().id, "b");
+  assert.equal(state().playing, true);
+  assert.equal(state().error, null);
+});
+
+test("radio checks the other catalog when the seed provider also fails artist search", async () => {
+  sources.search = async (name, source) => {
+    if (source === "youtube") throw Error("offline");
+    return { tracks: [{ ...song("sc:7", name), source }] };
+  };
+  player.playSong(seed);
+  await tick();
+  assert.deepEqual(ids(), ["seed", "sc:7"]);
+});
+
+test("Discord selection survives refresh and sign-out clears sharing until accounts are selected again", async () => {
+  const calls = [];
+  window.glint = {
+    gate: { logout: async () => calls.push("logout") },
+    discord: { setEnabled: (...args) => calls.push(args), setSong() {} },
+  };
+  assert.equal(discord.discordAccounts(), null);
+  discord.selectDiscordAccounts(["first", "second", "first"]);
+  discord.refreshDiscord();
+  assert.deepEqual(calls.pop(), [true, ["first", "second"], true]);
+  discord.selectDiscordAccounts(["second"]);
+  assert.deepEqual(calls.pop(), [true, ["second"]]);
+  await discord.signOutDiscord();
+  assert.deepEqual(calls.slice(-2), ["logout", [false, []]]);
+  assert.equal(discord.discordOn(), false);
+  assert.deepEqual(discord.discordAccounts(), []);
+  assert.equal(localStorage.getItem("glint-discord-unlinked"), "1");
+  discord.setDiscordOn(true);
+  assert.deepEqual(calls.pop(), [true, []]);
+});
+
+test("numbered playlist defaults, private sidebar pins and shortcut preferences survive updates", async () => {
+  const { playlistArt } = await load("collectionArt");
+  const { sidebarPin } = await vite.ssrLoadModule("/src/lib/menus.tsx");
+  const custom = "https://example.com/art.png";
+  assert.equal(playlistArt(custom), custom);
+  assert.match(playlistArt(null), /playlist\.svg|data:image\/svg/);
+  const lib = useLibrary.getState();
+  const id = lib.createPlaylist("");
+  lib.createPlaylist("");
+  assert.deepEqual(useLibrary.getState().playlists.map((p) => p.name), ["My Playlist #1", "My Playlist #2"]);
+  lib.updatePlaylist(id, { private: true });
+  useSettings.getState().set({ sidebarHidden: ["local", id], sidebarPinnedOnly: true });
+  sidebarPin(id).run();
+  const saved = JSON.parse(localStorage.getItem("glint-settings")).state;
+  assert.ok(saved.sidebarPinnedOnly);
+  assert.deepEqual(saved.sidebarHidden, ["local"]);
+  assert.deepEqual(saved.sidebarPinned, [id]);
+  assert.deepEqual(saved.profilePinned, []);
+  assert.ok(useLibrary.getState().playlists[0].private);
+  sidebarPin(id).run();
+  assert.deepEqual(useSettings.getState().sidebarPinned, []);
+  sidebarPin(id).run();
+  lib.removePlaylist(id);
+  assert.deepEqual(useSettings.getState().sidebarPinned, []);
+});
+
+test("My Wave draws a changing field of dots within the canvas", async () => {
+  const { drawWaveDots } = await vite.ssrLoadModule("/src/components/WaveDots.tsx");
+  const frame = (time) => {
+    const points = [];
+    drawWaveDots({
+      clearRect() {}, beginPath() {}, moveTo() {}, fill() {},
+      arc(x, y, radius) {
+        assert.ok(radius > 0 && x > radius && x + radius < 480 && y > radius && y + radius < 252);
+        points.push(radius);
+      },
+    }, time);
+    return points;
+  };
+  const start = frame(0);
+  assert.ok(start.length > 1000);
+  assert.notDeepEqual(frame(1.5), start);
+});
+
+test("a paused startup keeps its position and waits for Play to fetch audio", async () => {
+  const queue = [streamed("sc:8"), streamed("sc:9")];
+  localStorage.setItem("glint-queue", JSON.stringify({ queue, index: 0 }));
+  localStorage.setItem("glint-queue-time", "65");
+  const index = audio.length;
+  const restored = await vite.ssrLoadModule("/src/lib/player.ts?restored");
+  const el = audio[index];
+  assert.equal(el.preload, "none");
+  assert.equal(restored.usePlayer.getState().playing, false);
+  el.dispatchEvent(new Event("timeupdate"));
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(localStorage.getItem("glint-queue-time"), "65");
+  restored.play();
+  assert.equal(el.preload, "auto");
+  el.dispatchEvent(new Event("loadedmetadata"));
+  assert.equal(el.currentTime, 65);
 });
