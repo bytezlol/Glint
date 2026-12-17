@@ -4,7 +4,7 @@ import { useLibrary } from "./library";
 import { trackIndex } from "./profileStats";
 import { useSettings } from "./settings";
 import { isStreamed, sources, toTrack } from "./sources";
-import { GENRES, shapeForTaste, type Discovery } from "./taste";
+import { GENRES, leadArtist as lead, recording, shapeForTaste, type Discovery } from "./taste";
 import type { Track } from "./types";
 
 export const WAVE_DISCOVERY: { id: Discovery; label: string; hint: string }[] = [
@@ -13,16 +13,9 @@ export const WAVE_DISCOVERY: { id: Discovery; label: string; hint: string }[] = 
   { id: "new", label: "Fresh", hint: "New artists" },
 ];
 
-const lead = (t: Track) => (t.artists?.[0]?.name ?? t.artist.split(/\s*,\s*|\s*&\s*/)[0]).trim();
 const artist = (t: Track) => lead(t).toLowerCase();
 const playable = (t: Track) => t.kind !== "radio" && wanted(t) && !isBlocked(t.id);
 const shuffle = <T,>(list: T[]) => list.map((v) => ({ v, r: Math.random() })).sort((a, b) => a.r - b.r).map(({ v }) => v);
-
-// Keep alternate uploads of a known song out, even across providers.
-function recording(t: Track) {
-  const title = t.title.toLowerCase().replace(/\s*[([].*?[)\]]/g, "").replace(/^.*?\s+[-–—]\s+/, "");
-  return artist(t) + "/" + title.replace(/[^\p{L}\p{N}]+/gu, "");
-}
 
 function profile(saved: Track[] = []) {
   const lib = useLibrary.getState();

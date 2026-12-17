@@ -7,7 +7,7 @@ import { sources, sourcesAvailable, toTrack, useQuery } from "../lib/sources";
 import { openRef, playRef, refOf, warmRef } from "../lib/collections";
 import { Cover } from "../components/Cover";
 import { Snippet } from "../components/SearchBox";
-import { playSong, playTracks, toggle, usePlayer } from "../lib/player";
+import { playSong, toggle, usePlayer } from "../lib/player";
 import { clearPicks, forgetPick, recentPicks, rememberPick, useRememberSearch } from "../lib/searches";
 import { openMenu } from "../components/ContextMenu";
 import { trackMenu } from "../lib/menus";
@@ -145,8 +145,8 @@ export function Search() {
                   Top
                 </Heading>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-                  {tracks.slice(0, more || tab === "songs" ? 40 : 8).map((t, i) => (
-                    <TrackTile key={t.id} t={t} list={[t]} i={0} />
+                  {tracks.slice(0, more || tab === "songs" ? 40 : 8).map((t) => (
+                    <TrackTile key={t.id} t={t} />
                   ))}
                 </div>
               </section>
@@ -294,16 +294,16 @@ function RecentSearches() {
           Clear
         </button>
       </div>
-      {picks.map((t, i) => {
+      {picks.map((t) => {
         const isCur = curId === t.id;
         return (
           <div
             key={t.id}
-            onDoubleClick={() => playTracks(picks, i)}
+            onDoubleClick={() => playSong(t)}
             onContextMenu={(e) => openMenu(e, trackMenu(t))}
             className={clsx("group flex h-16 items-center gap-3.5 rounded-xl px-2 transition", isCur ? "bg-white/[0.07]" : "hover:bg-white/[0.05]")}
           >
-            <button onClick={() => (isCur ? toggle() : playTracks(picks, i))} className="relative shrink-0" aria-label={`Play ${t.title}`}>
+            <button onClick={() => (isCur ? toggle() : playSong(t))} className="relative shrink-0" aria-label={`Play ${t.title}`}>
               <Cover src={t.cover} seed={t.album || t.title} className="size-12" rounded="rounded-md" mark={false} />
               <span
                 className={clsx(

@@ -8,7 +8,7 @@ import clsx from "clsx";
 import { Cover } from "./Cover";
 import { EqBars } from "./TrackList";
 import { useBlocked } from "../lib/blocked";
-import { addToQueue, playTracks, toggle, usePlayer } from "../lib/player";
+import { addToQueue, playSong, playTracks, toggle, usePlayer } from "../lib/player";
 import { useSettings } from "../lib/settings";
 import { fmtTime, type Track } from "../lib/types";
 
@@ -148,17 +148,18 @@ export function MediaCard({
   );
 }
 
-export function TrackTile({ t, list, i }: { t: Track; list: Track[]; i: number }) {
+export function TrackTile({ t, list, i = 0 }: { t: Track; list?: Track[]; i?: number }) {
   const isCur = usePlayer((s) => s.current()?.id === t.id);
   const playing = usePlayer((s) => s.playing);
+  const play = () => (list ? playTracks(list, i) : playSong(t));
   return (
     <div
-      onDoubleClick={() => (useSettings.getState().doubleClick === "queue" ? addToQueue(t) : playTracks(list, i))}
+      onDoubleClick={() => (useSettings.getState().doubleClick === "queue" ? addToQueue(t) : play())}
       onContextMenu={(e) => openMenu(e, trackMenu(t))}
       onMouseEnter={() => (t.kind === "youtube" || t.kind === "soundcloud") && sources.warm(t.id)}
       className={clsx("group flex h-16 min-w-0 items-center gap-3.5 rounded-xl px-2 transition", isCur ? "bg-white/[0.07]" : "hover:bg-white/[0.05]")}
     >
-      <button onClick={() => (isCur ? toggle() : playTracks(list, i))} className="relative shrink-0" aria-label={`Play ${t.title}`}>
+      <button onClick={() => (isCur ? toggle() : play())} className="relative shrink-0" aria-label={`Play ${t.title}`}>
         <Cover src={t.cover} seed={t.album || t.title} className="size-12" rounded="rounded-md" mark={false} />
         <span
           className={clsx(

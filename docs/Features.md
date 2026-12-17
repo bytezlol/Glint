@@ -5,7 +5,8 @@
 - **Search** (`Ctrl+K` anywhere): songs, artists, albums and playlists from YouTube Music and SoundCloud, interleaved so neither drowns the other. Paste a YouTube, YouTube Music or SoundCloud link to open it directly.
 - **Search by lyrics**: type a line of a song you heard (four words or more) and Glint looks it up in Genius' lyrics index, then matches the result to a playable song. It shows up first as *Found by lyrics*.
 - **Pages**: artists (every song, album and single), albums and playlists, with play counts and monthly listeners.
-- **Radio**: start a radio from any song; with *Autoplay similar tracks* on, the queue never ends.
+- With **Autoplay similar tracks** on, picking a song in Search or Recent searches starts a radio based on that song. Glint ranks related tracks using your likes, playlists, listening history and Music taste settings.
+- **Repeat** stays on when a song ends naturally. Skipping to another song turns it off.
 - **Fallbacks**: if a song won't play on one service (age restriction, region lock, DRM-protected label releases on SoundCloud, 30-second previews), Glint plays the same recording from the other.
 
 ## Listening parties

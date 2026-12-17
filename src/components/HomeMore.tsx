@@ -5,7 +5,7 @@ import { findArtist, knownArtist, POPULAR_ARTISTS } from "../lib/artists";
 import { coverOf, madeForYou, tracksOfMix } from "../lib/madeForYou";
 import { Heading, MediaCard, Shelf, TrackTile } from "./Shelf";
 import { useLibrary, useTrackIndex } from "../lib/library";
-import { playTracks, usePlayer } from "../lib/player";
+import { playSong, playTracks, usePlayer } from "../lib/player";
 import { isStreamed, sources, sourcesAvailable, toTrack, useQuery } from "../lib/sources";
 import { openRef, playRef, warmRef, type Ref } from "../lib/collections";
 import { refMenu, trackMenu } from "../lib/menus";
@@ -143,7 +143,7 @@ export function HomeMore() {
     return { picks, because, fromSearch, byTop };
   }, [radios.data, searched.data, topPage.data, heard]);
 
-  const songCards = (list: Track[]) =>
+  const songCards = (list: Track[], play = (_: Track, i: number) => playTracks(list, i)) =>
     list.map((t, i) => (
       <MediaCard
         key={t.id}
@@ -153,8 +153,8 @@ export function HomeMore() {
         sub={t.artist}
         explicit={t.explicit}
         active={curId === t.id}
-        onOpen={() => playTracks(list, i)}
-        onPlay={() => playTracks(list, i)}
+        onOpen={() => play(t, i)}
+        onPlay={() => play(t, i)}
         onHover={() => sources.warm(t.id)}
         menu={() => trackMenu(t)}
       />
@@ -220,7 +220,7 @@ export function HomeMore() {
 
       {rows.fromSearch.length > 0 && (
         <Shelf title="From your" accent="searches">
-          {songCards(rows.fromSearch)}
+          {songCards(rows.fromSearch, playSong)}
         </Shelf>
       )}
 

@@ -101,14 +101,20 @@ const PATTERNS: Record<Version, RegExp> = {
 
 export const versionOf = (t: Pick<Track, "title">) => (Object.keys(PATTERNS) as Version[]).find((v) => PATTERNS[v].test(t.title)) ?? null;
 
+export const leadArtist = (t: Track) => (t.artists?.[0]?.name ?? t.artist.split(/\s*,\s*|\s*&\s*/)[0]).trim();
+
+export function recording(t: Track) {
+  const title = t.title.toLowerCase().replace(/\s*[([].*?[)\]]/g, "").replace(/^.*?\s+[-–—]\s+/, "");
+  return leadArtist(t).toLowerCase() + "/" + title.replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+export const acceptsVersion = (v: Version | null, seed: Version | null, taste: Taste) =>
+  !v || v === seed || !taste.versions.length || taste.versions.includes(v);
+
 export function shapeForTaste(seed: Track, tracks: Track[], taste: Taste): Track[] {
   const seedVersion = versionOf(seed);
-  const asked = taste.versions.length > 0;
   const loved = new Set(taste.artists.map((a) => a.name.toLowerCase()));
-  const kept = tracks.filter((t) => {
-    const v = versionOf(t);
-    return !v || v === seedVersion || !asked || taste.versions.includes(v);
-  });
+  const kept = tracks.filter((t) => acceptsVersion(versionOf(t), seedVersion, taste));
   const score = (t: Track) => {
     const v = versionOf(t);
     const fav = t.artist
