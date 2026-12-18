@@ -48,14 +48,18 @@ fn sliced(bytes: &[u8], mime: &str, range: Option<&str>) -> Media {
 fn file(path: &Path, mime: &str, range: Option<&str>) -> Media {
     let Ok(mut f) = std::fs::File::open(path) else { return Media::error(404, "Not found") };
     let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let video = mime.starts_with("video/");
+    let range = if video { range.or(Some("bytes=0-")) } else { range };
     match parse_range(range, size) {
         Some((start, end)) => {
+            let end = if video { end.min(start.saturating_add(CHUNK - 1)) } else { end };
             let mut body = vec![0; (end - start + 1) as usize];
             if f.seek(SeekFrom::Start(start)).and_then(|_| f.read_exact(&mut body)).is_err() {
                 return Media::error(500, "read error");
             }
             Media { status: 206, mime: mime.into(), headers: vec![("content-range", format!("bytes {start}-{end}/{size}"))], body }
         }
+        None if video => Media { status: 416, mime: mime.into(), headers: vec![("content-range", format!("bytes */{size}"))], body: vec![] },
         None => match std::fs::read(path) {
             Ok(body) => Media { status: 200, mime: mime.into(), headers: vec![], body },
             Err(_) => Media::error(404, "Not found"),
@@ -206,6 +210,20 @@ pub fn protocol(request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSch
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_video_reads_are_bounded_and_seekable() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::File::create(&path).unwrap().set_len(CHUNK + 128).unwrap();
+        let head = file(&path, "video/mp4", None);
+        assert_eq!(head.status, 206);
+        assert_eq!(head.body.len() as u64, CHUNK);
+        assert_eq!(file(&path, "video/mp4", Some("bytes=0-99999999")).body.len() as u64, CHUNK);
+        let tail = file(&path, "video/mp4", Some(&format!("bytes={CHUNK}-")));
+        assert_eq!(tail.body.len(), 128);
+        assert_eq!(file(&path, "video/mp4", Some("bytes=99999999-")).status, 416);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn seeking_in_buffered_audio_preserves_ranges() {

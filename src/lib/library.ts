@@ -279,7 +279,7 @@ function importInBrowser(mode: "files" | "folder") {
     const input = document.createElement("input");
     input.type = "file";
     input.multiple = true;
-    input.accept = "audio/*";
+    input.accept = "audio/*,video/mp4,video/webm,.m4v";
     if (mode === "folder") input.webkitdirectory = true;
     input.onchange = () => importFiles([...(input.files ?? [])]).then(resolve);
     input.oncancel = () => resolve(0);
@@ -288,7 +288,7 @@ function importInBrowser(mode: "files" | "folder") {
 }
 
 export async function importFiles(all: File[]) {
-  const files = all.filter((f) => f.type.startsWith("audio/") || /\.(mp3|flac|m4a|ogg|opus|wav)$/i.test(f.name));
+  const files = all.filter((f) => f.type.startsWith("audio/") || /\.(mp3|flac|m4a|ogg|opus|wav|mp4|m4v|webm)$/i.test(f.name));
   const { parseBlob } = await import("music-metadata");
   const lib = useLibrary.getState();
   const out: Track[] = [];
@@ -311,6 +311,7 @@ export async function importFiles(all: File[]) {
       out.push({
         id: `web-${f.name}-${f.size}`,
         kind: "local",
+        musicVideo: /\.(mp4|m4v|webm)$/i.test(f.name),
         title: c.title ?? f.name.replace(/\.[^.]+$/, ""),
         artist: c.artist ?? albumArtist,
         album,

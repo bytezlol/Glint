@@ -42,6 +42,7 @@ async function call<T>(path: string, init: RequestInit = {}, origin = API, authe
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
   const res = await fetch(origin + path, { ...init, headers }).catch(async () => {
+    init.signal?.throwIfAborted();
     const { diagnose } = await import("./diagnose");
     throw new Error((await diagnose()) ?? "Can't reach Glint right now. Try again in a moment.");
   });
@@ -139,11 +140,16 @@ export interface TwoFactor {
   email: string | null;
 }
 
-export async function login(login: string, password: string): Promise<TwoFactor | null> {
-  const r = await call<{ token: string; user: Me } | { twofa: TwoFactor }>("/auth/login", json("POST", { login, password, twofa: true }));
+type LoginResult = { token: string; user: Me } | { twofa: TwoFactor };
+
+function finishLogin(r: LoginResult): TwoFactor | null {
   if ("twofa" in r) return r.twofa;
   signedIn(r.user, r.token);
   return null;
+}
+
+export async function login(login: string, password: string) {
+  return finishLogin(await call<LoginResult>("/auth/login", json("POST", { login, password, twofa: true })));
 }
 
 export async function verifyTwoFactor(ticket: string, code: string) {
@@ -168,16 +174,22 @@ export async function logout() {
   if (drop) await window.glint!.cache.clear(true);
 }
 
-export async function signInWith(provider: "google" | "discord") {
+export async function signInWith(provider: "google" | "discord", signal: AbortSignal) {
   const nonce = crypto.randomUUID();
   const { openUrl } = await import("@tauri-apps/plugin-opener");
+  signal.throwIfAborted();
   const url = `${API}/auth/oauth/${provider}?nonce=${nonce}`;
   await openUrl(url).catch(() => window.open(url, "_blank"));
   const until = Date.now() + 5 * 60_000;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 2000));
-    const r = await call<{ waiting: true } | { token: string; user: Me }>("/auth/oauth/poll", json("POST", { nonce })).catch(() => null);
-    if (r && "token" in r) return signedIn(r.user, r.token);
+    signal.throwIfAborted();
+    const r = await call<{ waiting: true } | LoginResult>("/auth/oauth/poll", { ...json("POST", { nonce, twofa: true }), signal }).catch((e) => {
+      if (e instanceof ApiError || signal.aborted) throw e;
+      return null;
+    });
+    signal.throwIfAborted();
+    if (r && ("token" in r || "twofa" in r)) return finishLogin(r);
   }
   throw new Error("Sign-in took too long. Try again.");
 }

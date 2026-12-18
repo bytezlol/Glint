@@ -10,7 +10,7 @@ pub mod thumbnail;
 mod track;
 
 use crate::error::{Error, Result};
-use crate::sources::model::{ArtistPage, Collection, Credit, Hit, Track};
+use crate::sources::model::{ArtistPage, AudioVariant, Collection, Credit, Hit, Track};
 use client::{music, request, WEB};
 use ranking::{is_junk_video, matches_well};
 use regex::Regex;
@@ -53,22 +53,25 @@ pub async fn search(query: &str, songs_only: bool) -> Result<Vec<Hit>> {
     let mixed = mixed.unwrap_or_default();
     let only_tracks = |r: Result<Vec<Hit>>| -> Vec<Track> { r.unwrap_or_default().into_iter().filter_map(|h| h.as_track().cloned()).collect() };
     let songs = only_tracks(songs);
-    let videos = only_tracks(videos);
+    let mut videos = only_tracks(videos);
+    for video in &mut videos {
+        video.audio_variant.get_or_insert(AudioVariant::MusicVideo);
+    }
     let detail: HashMap<String, Track> = songs.iter().chain(&videos).map(|t| (t.id.clone(), t.clone())).collect();
     let matches = |t: &Track| matches_well(query, &t.title, &names(t));
 
     let mut out: Vec<Hit> = Vec::new();
     let mut seen = HashSet::new();
-    let mut add = |hit: Hit| {
+    let mut add = |mut hit: Hit| {
         if !seen.insert(hit.key()) {
             return;
         }
-        if let Hit::Track(t) = &hit {
-            if t.duration_ms == 0 {
-                if let Some(d) = detail.get(&t.id).filter(|d| d.duration_ms > 0) {
-                    out.push(Hit::Track(d.clone()));
-                    return;
+        if let Hit::Track(t) = &mut hit {
+            if let Some(d) = detail.get(&t.id) {
+                if t.duration_ms == 0 && d.duration_ms > 0 {
+                    *t = d.clone();
                 }
+                t.audio_variant = t.audio_variant.or(d.audio_variant);
             }
         }
         out.push(hit);

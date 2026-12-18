@@ -98,6 +98,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .register_asynchronous_uri_scheme_protocol("glint-media", |_ctx, request, responder| media::protocol(request, responder))
+        .register_uri_scheme_protocol("glint-video", |_, _| {
+            tauri::http::Response::builder().header("content-type", "text/html; charset=utf-8").body(include_bytes!("video.html").to_vec()).unwrap()
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             #[cfg(not(debug_assertions))]

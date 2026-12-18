@@ -30,6 +30,7 @@ export function toTrack(r: RemoteTrack): Track {
     artists: r.artists,
     albumId: r.albumId ?? undefined,
     explicit: r.explicit || undefined,
+    musicVideo: r.musicVideo || undefined,
   };
 }
 

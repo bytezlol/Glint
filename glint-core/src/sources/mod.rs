@@ -51,6 +51,7 @@ pub struct RemoteTrack {
     pub duration: f64,
     pub cover: Option<String>,
     pub explicit: bool,
+    pub music_video: bool,
     pub plays: Option<u64>,
 }
 
@@ -131,6 +132,7 @@ pub fn remote(t: &Track, source: Source) -> RemoteTrack {
         duration: t.duration_ms as f64 / 1000.0,
         cover: url_of(&t.cover),
         explicit: t.explicit,
+        music_video: source == Source::Youtube && t.audio_variant == Some(model::AudioVariant::MusicVideo),
         plays: t.plays,
     }
 }

@@ -527,6 +527,148 @@ test("My Wave responds to time and audio levels within the canvas", async () => 
   for (let t = 0; t < 10; t += 0.5) frame(t, 1, 1);
 });
 
+const movie = { ...streamed("yt:abcdefghijk"), title: "Daybreak (Official Video)", artist: "Example", musicVideo: true };
+
+function videoSession() {
+  const calls = [];
+  const session = player.connectVideo({
+    play: () => calls.push("play"),
+    pause: () => calls.push("pause"),
+    stop: () => calls.push("stop"),
+    seek: (time) => calls.push(["seek", time]),
+    volume: (level) => calls.push(["volume", level]),
+  });
+  return { calls, session };
+}
+
+test("Discord account login asks for the second factor and stops polling after cancellation", async (t) => {
+  const { signInWith, useAccount } = await load("account");
+  const opened = [];
+  window.open = (url) => opened.push(new URL(url));
+  t.after(() => { delete window.open; });
+  const twofa = { ticket: "sample", methods: ["app"], email: null };
+  const poll = t.mock.method(globalThis, "fetch", async () => Response.json({ twofa }));
+  const result = await signInWith("discord", new AbortController().signal);
+  assert.deepEqual(result, twofa);
+  assert.equal(useAccount.getState().token, null);
+  assert.equal(opened[0].pathname, "/auth/oauth/discord");
+  const [url, options] = poll.mock.calls[0].arguments;
+  assert.equal(new URL(url).pathname, "/auth/oauth/poll");
+  assert.deepEqual(JSON.parse(options.body), { nonce: opened[0].searchParams.get("nonce"), twofa: true });
+  const cancelled = new AbortController();
+  const waiting = signInWith("discord", cancelled.signal);
+  await tick();
+  cancelled.abort();
+  await assert.rejects(waiting, { name: "AbortError" });
+  assert.equal(poll.mock.callCount(), 1);
+});
+
+test("video matching prefers the official version and rejects wrong artists, remixes and invalid IDs", async () => {
+  const { matchingVideo, hasVideo, videoQuality } = await load("video");
+  const original = { ...streamed("yt:12345678901"), title: "Daybreak", artist: "Example" };
+  const wrong = [{ ...movie, artist: "Another" }, { ...movie, title: "Daybreak (Remix)" }, { ...movie, id: "yt:bad" }, { ...movie, duration: 360 }];
+  assert.equal(matchingVideo(original, wrong), undefined);
+  assert.equal(matchingVideo(original, [...wrong, { ...original, musicVideo: true }, movie]), movie);
+  assert.ok(hasVideo({ ...movie, musicVideo: undefined }));
+  assert.ok(hasVideo({ kind: "local", path: "C:/Music/Daybreak.MP4" }));
+  assert.ok(!hasVideo({ ...movie, kind: "soundcloud" }));
+  assert.equal(videoQuality("hd2160"), "4K");
+  assert.equal(videoQuality("highres"), "Auto");
+});
+
+test("audio and video share position, controls and queue without double counting a play", async () => {
+  const audioTrack = audio[0];
+  audioTrack.readyState = 4;
+  player.playTracks([movie, seed], 0);
+  audioTrack.currentTime = 31;
+  await player.watchVideo(movie);
+  const { calls, session } = videoSession();
+  assert.equal(session.time, 31);
+  assert.equal(session.playing, true);
+  session.state(1);
+  session.progress(36, 185);
+  audioTrack.dispatchEvent(new Event("pause"));
+  audioTrack.dispatchEvent(new Event("timeupdate"));
+  audioTrack.dispatchEvent(new Event("ended"));
+  assert.equal(state().playing, true);
+  assert.equal(state().duration, 185);
+  assert.equal(player.getTime(), 36);
+  player.seek(80);
+  player.setVolume(0.5);
+  session.volumeChange(36, false);
+  assert.equal(state().volume, 0.6);
+  session.volumeChange(36, true);
+  assert.equal(state().muted, true);
+  player.pause();
+  session.state(2);
+  assert.deepEqual(calls, [["seek", 80], ["volume", 0.25], "pause"]);
+  player.switchToAudio();
+  session.disconnect();
+  assert.equal(calls.filter((s) => s === "stop").length, 1);
+  assert.equal(state().video, null);
+  assert.equal(state().playing, false);
+  assert.equal(audioTrack.currentTime, 80);
+  session.volumeChange(100, false);
+  assert.equal(audioTrack.volume, 0);
+  player.toggleMute();
+  assert.equal(audioTrack.volume, 0.36);
+  assert.deepEqual(ids(), [movie.id, seed.id]);
+  player.play();
+  assert.equal(useLibrary.getState().history.filter((h) => h.id === movie.id).length, 1);
+  delete audioTrack.readyState;
+});
+
+test("switching songs cancels pending video lookups and ignores old video events", async () => {
+  const pending = Promise.withResolvers();
+  sources.search = () => pending.promise;
+  const original = { ...streamed("yt:12345678901"), title: "Daybreak", artist: "Example" };
+  player.playSong(original);
+  const search = player.watchVideo(original);
+  assert.ok(state().findingVideo);
+  player.playTracks([movie, seed]);
+  pending.resolve({ tracks: [{ ...movie, source: "youtube" }] });
+  await search;
+  assert.equal(state().findingVideo, false);
+  assert.equal(state().video, null);
+  await player.watchVideo(movie);
+  const { session } = videoSession();
+  session.state(1);
+  session.state(0);
+  await tick();
+  session.state(2);
+  session.progress(400, 900);
+  session.fail("Stale");
+  assert.equal(state().video, null);
+  assert.equal(state().current().id, seed.id);
+  assert.ok(state().playing);
+  assert.equal(state().notice, null);
+  assert.equal(state().duration, 180);
+});
+
+test("a failed video returns to audio at the last video position", async () => {
+  await player.watchVideo(movie);
+  const { session } = videoSession();
+  session.state(1);
+  session.progress(49, 180);
+  session.fail("Video unavailable");
+  audio[0].dispatchEvent(new Event("loadedmetadata"));
+  assert.equal(state().notice, "Video unavailable");
+  assert.equal(state().video, null);
+  assert.equal(player.getTime(), 49);
+  assert.equal(state().current().id, movie.id);
+  assert.equal(state().playing, true);
+});
+
+test("lyric overlay respects timestamp boundaries, blanks and backward seeks", async () => {
+  const { activeLyric, parseLrc } = await load("lyrics");
+  const lines = parseLrc("[00:02.30]One\n[00:04.00]\n[00:05.00]Two");
+  assert.equal(activeLyric(lines, 1), -1);
+  assert.equal(activeLyric(lines, 5), 2);
+  assert.equal(activeLyric(lines, 4), 1);
+  assert.equal(activeLyric(lines, 2.3), 0);
+  assert.equal(activeLyric([], 5), -1);
+});
+
 test("a paused startup keeps its position and waits for Play to fetch audio", async () => {
   const queue = [streamed("sc:8"), streamed("sc:9")];
   localStorage.setItem("glint-queue", JSON.stringify({ queue, index: 0 }));

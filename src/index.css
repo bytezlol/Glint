@@ -61,9 +61,14 @@ html[data-theme-reveal]::view-transition-new(root) {
   mix-blend-mode: normal;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .video-line { animation: video-line-in 150ms ease-out both; }
   html[data-theme-reveal]::view-transition-new(root) {
     animation: theme-reveal 360ms cubic-bezier(.2,.72,.25,1) both;
   }
+}
+@keyframes video-line-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes theme-reveal {
   from { clip-path: circle(0px at var(--theme-origin)); }

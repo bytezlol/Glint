@@ -1,6 +1,6 @@
 import { ArtistLinks } from "./ArtistLinks";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, Contrast, Copy, Flag, ImageDown, Loader2, Music2, Pause, Play, SkipBack, SkipForward, Speech, Timer, Type } from "lucide-react";
+import { Check, ChevronDown, Contrast, Copy, Film, Flag, ImageDown, Loader2, Music2, Pause, Play, SkipBack, SkipForward, Speech, Timer, Type } from "lucide-react";
 import { openMenu, type MenuItem } from "./ContextMenu";
 import { WindowControls } from "./TitleBar";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -8,8 +8,8 @@ import clsx from "clsx";
 import { mac } from "../platform/os";
 import { Cover } from "./Cover";
 import { Progress } from "./Progress";
-import { getHeardTime, getLevels, next, prev, seek, setNowPlayingOpen, toggle, usePlayer } from "../lib/player";
-import { useVisible } from "../lib/visible";
+import { getHeardTime, getLevels, next, prev, seek, setNowPlayingOpen, switchToAudio, toggle, usePlayer, watchVideo } from "../lib/player";
+import { useIdle, useVisible } from "../lib/visible";
 import { go } from "../lib/settings";
 import { lyricsOffset, reportLyrics, setLyricsOffset, useLyrics, type Line, type ReportReason } from "../lib/lyrics";
 import { useCoverColor } from "../lib/color";
@@ -17,6 +17,7 @@ import { fmtTime } from "../lib/types";
 import { exportCard } from "../lib/cards";
 import { hiRes } from "../lib/sources";
 import { artwork } from "../lib/media";
+import { canWatch, hasVideo } from "../lib/video";
 
 export function NowPlaying() {
   const open = usePlayer((s) => s.nowPlayingOpen);
@@ -33,6 +34,7 @@ export function NowPlaying() {
 
 function Inner() {
   const t = usePlayer((s) => s.current())!;
+  const findingVideo = usePlayer((s) => s.findingVideo);
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
   const duration = usePlayer((s) => s.duration);
@@ -221,6 +223,12 @@ function Inner() {
         >
           <ChevronDown className="size-5" />
         </button>
+        {canWatch(t) && (
+          <button onClick={() => findingVideo ? switchToAudio() : void watchVideo(t)} className="no-drag focus-ring ml-3 mr-auto inline-flex h-9 items-center gap-2 rounded-full bg-white/10 px-4 text-sm font-bold hover:bg-white/15">
+            {findingVideo ? <Loader2 className="size-4 animate-spin" /> : <Film className="size-4" />}
+            {findingVideo ? "Cancel video search" : hasVideo(t) ? "Watch video" : "Find music video"}
+          </button>
+        )}
         <WindowControls className="no-drag" />
       </div>
       {!loading && lyrics && <LyricsTools t={t} source={lyrics.source} onTapSync={() => inClassic("glint-lyrics-tapsync")} />}
@@ -248,26 +256,6 @@ function useStoredFlag(key: string) {
   const [on, setOn] = useState(() => localStorage.getItem(key) === "1");
   useEffect(() => localStorage.setItem(key, on ? "1" : "0"), [key, on]);
   return [on, setOn] as const;
-}
-
-function useIdle(ms: number) {
-  const [idle, setIdle] = useState(false);
-  useEffect(() => {
-    let timer = 0;
-    const wake = () => {
-      setIdle(false);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => setIdle(true), ms);
-    };
-    const events = ["pointermove", "pointerdown", "keydown", "wheel"] as const;
-    wake();
-    for (const e of events) window.addEventListener(e, wake, { passive: true });
-    return () => {
-      clearTimeout(timer);
-      for (const e of events) window.removeEventListener(e, wake);
-    };
-  }, [ms]);
-  return idle;
 }
 
 function useLineClock(lines: Line[], trackId: string, shift?: number) {

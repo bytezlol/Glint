@@ -20,6 +20,7 @@ export interface Track {
 
   artists?: { id: string | null; name: string }[];
   explicit?: boolean;
+  musicVideo?: boolean;
 
   recommended?: boolean;
 

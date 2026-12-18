@@ -9,7 +9,7 @@ export function Toasts() {
   const error = usePlayer((s) => s.error);
   const notice = usePlayer((s) => s.notice);
   return (
-    <div className="pointer-events-none absolute right-5 top-[72px] z-30 flex w-80 flex-col gap-2">
+    <div className="pointer-events-none absolute right-5 top-[72px] z-[55] flex w-80 flex-col gap-2">
       <AnimatePresence initial={false}>
         {job && (
           <Toast key="import" title="Importing music" sub={`${job.done} of ${job.total} files`} progress={job.total ? job.done / job.total : 0} />

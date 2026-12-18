@@ -26,6 +26,7 @@ import { Logo } from "./Logo";
 import { SearchBox } from "./SearchBox";
 import { useSettings, type Page } from "../lib/settings";
 import { media } from "../lib/media";
+import { switchToAudio, usePlayer } from "../lib/player";
 import { ALT, mac } from "../platform/os";
 
 const NAV: { page: Page; label: string }[] = [
@@ -43,6 +44,11 @@ export function TitleBar() {
   const goBack = useSettings((s) => s.goBack);
   const goForward = useSettings((s) => s.goForward);
   const go = useSettings((s) => s.go);
+  const video = usePlayer((s) => !!s.video);
+  const navigate = (page: Page) => {
+    if (video) switchToAudio();
+    go({ page });
+  };
   const inParty = useParty((s) => !!s.room);
   const sidebar = useSettings((s) => s.sidebar);
   const set = useSettings((s) => s.set);
@@ -88,7 +94,7 @@ export function TitleBar() {
         >
           {sidebar ? <PanelLeftClose className="size-[18px]" /> : <PanelLeftOpen className="size-[18px]" />}
         </button>
-        <button onClick={() => go({ page: "home" })} className="focus-ring rounded-lg p-1">
+        <button onClick={() => navigate("home")} className="focus-ring rounded-lg p-1">
           <Logo />
         </button>
         {import.meta.env.VITE_GLINT_PREVIEW === "1" && <span className="rounded-md bg-amber-300/10 px-2 py-1 text-[10px] font-bold tracking-wider text-amber-200">DEV</span>}
@@ -108,13 +114,13 @@ export function TitleBar() {
         {NAV.map((n) => (
           <button
             key={n.page}
-            onClick={() => go({ page: n.page })}
+            onClick={() => navigate(n.page)}
             className={clsx(
               "focus-ring relative h-9 rounded-xl px-3 xl:px-4 text-sm font-medium transition-colors",
-              tab === n.page ? "text-white" : "text-white/55 hover:text-white/90",
+              !video && tab === n.page ? "text-white" : "text-white/55 hover:text-white/90",
             )}
           >
-            {tab === n.page && (
+            {!video && tab === n.page && (
               <motion.span
                 layoutId="nav-pill"
                 transition={{ type: "spring", bounce: 0.18, duration: 0.45 }}
@@ -130,7 +136,7 @@ export function TitleBar() {
       <div className="no-drag flex items-center justify-end gap-1">
         {showSearch && <SearchBox />}
         <button
-          onClick={() => go({ page: "settings" })}
+          onClick={() => navigate("settings")}
           aria-label="Settings"
           title="Settings"
           className={clsx(

@@ -4,7 +4,8 @@ import { wanted } from "./hidden";
 import type { Track } from "./types";
 import { recommend, rememberPlayed, smartOrder } from "./smart";
 import { useLibrary } from "./library";
-import { isStreamed, sources, streamQuery } from "./sources";
+import { isStreamed, sources, streamQuery, toTrack } from "./sources";
+import { canWatch, hasVideo, matchingVideo, type VideoDriver } from "./video";
 import { createSpatial, type Spatial } from "./spatial";
 import { createEffects, applySpeed, onTrackChange, useFx } from "./effects";
 import { useSettings } from "./settings";
@@ -35,6 +36,8 @@ interface PlayerState {
 
   notice: string | null;
   nowPlayingOpen: boolean;
+  video: Track | null;
+  findingVideo: boolean;
   current(): Track | null;
 }
 
@@ -53,6 +56,8 @@ export const usePlayer = create<PlayerState>()((_set, get) => ({
   error: null,
   notice: null,
   nowPlayingOpen: false,
+  video: null,
+  findingVideo: false,
   current: () => get().queue[get().index] ?? null,
 }));
 
@@ -127,9 +132,9 @@ export function getLevels() {
   return { bass: b / (8 * 255), energy: e / (freq.length * 255) };
 }
 
-export const getTime = () => resumeAt || el().currentTime;
+export const getTime = () => get().video ? usePlayhead.getState().time : resumeAt || el().currentTime;
 
-export const getRate = () => el().playbackRate;
+export const getRate = () => get().video ? 1 : el().playbackRate;
 
 interface PartySong {
   track: Track;
@@ -177,6 +182,7 @@ export function followParty(song: PartySong | null) {
   const changed = entering || song?.track.id !== following?.track.id;
   following = song;
   if (changed) {
+    detachVideo();
     for (const a of els) a.pause();
     waitingForSignIn = null;
     set({ wave: false, queue: song ? [song.track] : [], index: song ? 0 : -1, shuffle: "off", repeat: "off",
@@ -215,6 +221,7 @@ export function stopFollowing(promoted = false) {
 }
 
 export function getHeardTime() {
+  if (get().video) return getTime();
   const a = el();
   const lag = ctx && a === local ? (ctx.outputLatency || 0) + (ctx.baseLatency || 0) : 0;
   return Math.max(0, a.currentTime - Math.min(lag, 0.5) * a.playbackRate);
@@ -222,8 +229,11 @@ export function getHeardTime() {
 
 function applyVolume() {
   const { volume, muted } = get();
+  videoDriver?.volume(muted ? 0 : volume * volume);
   for (const a of els) a.volume = muted ? 0 : volume * volume;
 }
+let videoDriver: VideoDriver | null = null;
+let videoRequest = 0;
 applyVolume();
 
 let hiddenSaved = 0;
@@ -233,6 +243,144 @@ let recorded = false;
 let recovering = false;
 let resumeAt = 0;
 let automatic = false;
+
+function detachVideo() {
+  videoRequest++;
+  const driver = videoDriver;
+  videoDriver = null;
+  driver?.stop();
+  if (get().video || get().findingVideo) set({ video: null, findingVideo: false });
+}
+
+export async function watchVideo(track: Track) {
+  if (!canWatch(track) || listener() || isBlocked(track.id)) return;
+  if (get().video?.id === track.id) return;
+  const ticket = ++videoRequest;
+  let video: Track | undefined = track;
+  if (!hasVideo(track)) {
+    set({ findingVideo: true });
+    try {
+      const results = await sources.search(`${track.artist} ${track.title} official music video`, "youtube");
+      video = matchingVideo(track, allowed(results.tracks.map(toTrack)));
+    } catch {
+      video = undefined;
+    }
+    if (ticket !== videoRequest) return;
+    set({ findingVideo: false });
+    if (!video) return playerNotice("No matching music video found. Try the Videos tab in Search.");
+    if (get().video?.id === video.id) return;
+  }
+  const same = get().current()?.id === track.id;
+  const time = same ? getTime() : 0;
+  const playing = !same || get().playing || playRequested || !!get().error;
+  if (!same) {
+    set({ queue: [track], index: 0, wave: false, repeat: "off" });
+    load(false);
+  } else detachVideo();
+  transport++;
+  waitingForSignIn = null;
+  playRequested = playing;
+  resumeAt = 0;
+  set({ video, nowPlayingOpen: false, playing: false, buffering: playing, error: null, notice: null, duration: video.duration || track.duration });
+  el().pause();
+  setTime(time);
+  if (playing) {
+    smartFill();
+    autoplayFill();
+  }
+}
+
+export function switchToAudio() {
+  if (!get().video) {
+    detachVideo();
+    return;
+  }
+  const time = getTime();
+  const playing = playRequested;
+  const audio = el();
+  detachVideo();
+  transport++;
+  const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : get().current()?.duration || 0;
+  const position = duration && time >= duration ? 0 : time;
+  if (audio.error) audio.load();
+  if (audio.readyState >= 1) audio.currentTime = position;
+  else resumeAt = position;
+  setTime(position);
+  set({ duration, playing: false, buffering: playing });
+  if (playing) play();
+  else syncPosition("paused");
+}
+
+export function connectVideo(driver: VideoDriver) {
+  videoDriver = driver;
+  const { muted, volume } = get();
+  return {
+    time: getTime(),
+    playing: playRequested,
+    volume: muted ? 0 : volume * volume,
+    disconnect() {
+      if (videoDriver !== driver) return;
+      videoDriver = null;
+      driver.stop();
+    },
+    progress(time: number, duration: number) {
+      if (videoDriver !== driver) return;
+      if (Number.isFinite(duration) && duration > 0 && duration !== get().duration) set({ duration });
+      if (Number.isFinite(time) && time >= 0) setTime(time);
+    },
+    volumeChange(percent: number, muted: boolean) {
+      if (videoDriver !== driver || !Number.isFinite(percent) || percent < 0 || percent > 100 || typeof muted !== "boolean") return;
+      const prev = get();
+      const sameLevel = Math.max(1, Math.round(prev.volume ** 2 * 100)) === percent && prev.volume > 0;
+      const volume = muted || sameLevel ? prev.volume : Math.sqrt(percent / 100);
+      if (prev.volume === volume && (prev.muted === muted || volume === 0)) return;
+      set({ volume, muted });
+      if (volume !== prev.volume) localStorage.setItem("glint-volume", String(volume));
+      for (const a of els) a.volume = muted ? 0 : volume ** 2;
+    },
+    state(state: number) {
+      if (videoDriver !== driver) return;
+      if (state === 3) set({ buffering: true });
+      if (state === 1 || state === 2) {
+        playRequested = state === 1;
+        set({ playing: playRequested, buffering: false });
+        if (playRequested) {
+          failedInRow = 0;
+          recordPlaying();
+          autoplayFill();
+        }
+        syncPosition(playRequested ? "playing" : "paused");
+      }
+      if (state === 0) {
+        playRequested = false;
+        set({ playing: false, buffering: false });
+        if (get().repeat === "one") {
+          seek(0);
+          play();
+        } else void next(true);
+      }
+    },
+    fail(message: string) {
+      if (videoDriver !== driver) return;
+      switchToAudio();
+      playerNotice(message);
+    },
+  };
+}
+
+useSettings.subscribe((s, prev) => {
+  if (s.route !== prev.route && (get().video || get().findingVideo)) switchToAudio();
+});
+
+function recordPlaying() {
+  const t = get().current();
+  if (!previous && !recorded && t && t.kind !== "radio") {
+    recorded = true;
+    rememberPlayed(t.id);
+    useLibrary.getState().recordPlay(t);
+    prefetchNext();
+  }
+}
 
 function streamUrl(t: Track, retry?: "recovery" | "restart") {
   if (!isStreamed(t) || !t.src.startsWith("glint-media://stream/")) return media(t.src);
@@ -247,7 +395,7 @@ async function playbackError(a: HTMLAudioElement, truncated = false) {
     return;
   }
   const ticket = ++transport;
-  const active = () => !previous && ticket === transport && get().current()?.id === t.id && playRequested;
+  const active = () => !previous && !get().video && ticket === transport && get().current()?.id === t.id && playRequested;
   const why = await window.glint.sources.why(t.id).catch(() => null);
   if (!active()) return;
   const offline = navigator.onLine === false;
@@ -290,12 +438,12 @@ document.addEventListener("visibilitychange", () => {
 
 for (const a of els) {
   a.addEventListener("loadedmetadata", () => {
-    if (a !== el() || !resumeAt) return;
+    if (get().video || a !== el() || !resumeAt) return;
     if (resumeAt < a.duration - 1) a.currentTime = resumeAt;
     resumeAt = 0;
   });
   a.addEventListener("timeupdate", () => {
-    if (a !== el() || resumeAt) return;
+    if (get().video || a !== el() || resumeAt) return;
     if (get().playing && a.currentTime >= 3) failedInRow = 0;
 
     if (document.hidden) {
@@ -306,34 +454,29 @@ for (const a of els) {
     setTime(a.currentTime);
   });
   a.addEventListener("durationchange", () => {
-    if (a !== el()) return;
+    if (get().video || a !== el()) return;
     set({ duration: isFinite(a.duration) ? a.duration : 0 });
     syncPosition();
   });
   a.addEventListener("playing", () => {
+    if (get().video) return a.pause();
     if (a !== el()) return;
     set({ playing: true, buffering: false, error: null });
-    const t = get().current();
-    if (!previous && !recorded && t && t.kind !== "radio") {
-      recorded = true;
-      rememberPlayed(t.id);
-      useLibrary.getState().recordPlay(t);
-      prefetchNext();
-    }
+    recordPlaying();
     syncPosition("playing");
   });
   a.addEventListener("pause", () => {
-    if (a !== el()) return;
+    if (get().video || a !== el()) return;
     set({ playing: false });
     syncPosition("paused");
   });
-  a.addEventListener("seeked", () => a === el() && syncPosition());
-  a.addEventListener("waiting", () => a === el() && set({ buffering: true }));
+  a.addEventListener("seeked", () => !get().video && a === el() && syncPosition());
+  a.addEventListener("waiting", () => !get().video && a === el() && set({ buffering: true }));
   a.addEventListener("error", () => {
-    if (a === el() && (playRequested || previous)) void playbackError(a);
+    if (!get().video && a === el() && (playRequested || previous)) void playbackError(a);
   });
   a.addEventListener("ended", () => {
-    if (a !== el() || previous || !playRequested || a.error) return;
+    if (get().video || a !== el() || previous || !playRequested || a.error) return;
     const t = get().current();
     if (t && isStreamed(t) && t.src.startsWith("glint-media://stream/") &&
         (!recorded || (t.duration > 45 && a.duration > 0 && a.duration < t.duration * 0.8))) {
@@ -363,6 +506,7 @@ export const playbackRevision = () => transport;
 let autoplaying: Promise<void> | undefined;
 
 function load(autoplay = true, auto = false) {
+  detachVideo();
   transport++;
   playRequested = autoplay;
   recorded = false;
@@ -440,6 +584,12 @@ function prefetchNext() {
 }
 
 export function play() {
+  if (get().video) {
+    transport++;
+    playRequested = true;
+    videoDriver?.play();
+    return;
+  }
   if (previous) {
     locallyPaused = false;
     if (!following?.playing) return playerNotice("Waiting for the party host to play.");
@@ -483,12 +633,17 @@ export function pause() {
   playRequested = false;
   waitingForSignIn = null;
   set({ buffering: false });
+  if (get().video) {
+    set({ playing: false });
+    videoDriver?.pause();
+    return;
+  }
   if (previous) locallyPaused = true;
   el().pause();
 }
 
 export function toggle() {
-  if (get().playing) pause();
+  if (get().playing || (get().video && playRequested)) pause();
   else if (!get().current() && !previous) playSomething();
   else play();
 }
@@ -602,7 +757,7 @@ export async function next(auto = false) {
 export function prev() {
   if (listener()) return;
   if (!get().queue.length) return playSomething();
-  if (el().currentTime > 3 && get().current()?.kind !== "radio") {
+  if (getTime() > 3 && get().current()?.kind !== "radio") {
     seek(0);
     return;
   }
@@ -611,9 +766,21 @@ export function prev() {
 }
 
 export function seek(t: number) {
-  if (listener()) return;
+  if (listener() || !Number.isFinite(t)) return;
+  if (get().video) {
+    transport++;
+    const time = Math.max(0, Math.min(t, get().duration || t));
+    setTime(time);
+    videoDriver?.seek(time);
+    syncPosition();
+    return;
+  }
   const a = el();
-  if (!isFinite(a.duration)) return;
+  if (!isFinite(a.duration)) {
+    resumeAt = Math.max(0, Math.min(t, get().duration || t));
+    setTime(resumeAt);
+    return;
+  }
   transport++;
   a.currentTime = Math.max(0, Math.min(t, a.duration));
   setTime(a.currentTime);
@@ -750,7 +917,10 @@ navigator.mediaDevices?.addEventListener?.("devicechange", async () => {
   outputs = now;
 });
 
-export const setNowPlayingOpen = (nowPlayingOpen: boolean) => set({ nowPlayingOpen });
+export const setNowPlayingOpen = (nowPlayingOpen: boolean) => {
+  if (nowPlayingOpen && (get().video || get().findingVideo)) switchToAudio();
+  set({ nowPlayingOpen });
+};
 
 export function patchCurrent(patch: Partial<Track>) {
   const { queue, index } = get();
@@ -766,8 +936,9 @@ function syncPosition(state?: MediaSessionPlaybackState) {
   const ms = navigator.mediaSession;
   if (state) ms.playbackState = state;
   const a = el();
-  if (!isFinite(a.duration) || a.duration <= 0) return;
-  ms.setPositionState?.({ duration: a.duration, playbackRate: a.playbackRate || 1, position: Math.min(Math.max(a.currentTime, 0), a.duration) });
+  const duration = get().video ? get().duration : a.duration;
+  if (!isFinite(duration) || duration <= 0) return;
+  ms.setPositionState?.({ duration, playbackRate: getRate() || 1, position: Math.min(Math.max(getTime(), 0), duration) });
 }
 
 function updateMediaSession() {

@@ -1,7 +1,7 @@
 import { openMenu } from "./ContextMenu";
 import { trackMenu } from "../lib/menus";
 import { ArtistLinks } from "./ArtistLinks";
-import { ListMusic, Orbit, PanelRight, SlidersHorizontal, Loader2, Maximize2, Mic2, Radio, Volume1, Volume2, VolumeX, X } from "lucide-react";
+import { Film, ListMusic, Music2, Orbit, PanelRight, SlidersHorizontal, Loader2, Maximize2, Mic2, Radio, Volume1, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { Cover } from "./Cover";
@@ -21,20 +21,25 @@ import {
   seek,
   setNowPlayingOpen,
   setVolume,
+  switchToAudio,
   toggle,
   toggleMute,
   toggleShuffle,
   toggleSpatial,
   usePlayer,
+  watchVideo,
 } from "../lib/player";
 import { fmtTime } from "../lib/types";
 import { useSettings } from "../lib/settings";
 import { useCoverColor } from "../lib/color";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon } from "./PlayerIcons";
 import { SaveButton } from "./SaveSheet";
+import { canWatch, hasVideo } from "../lib/video";
 
 export function PlayerBar() {
   const t = usePlayer((s) => s.current());
+  const video = usePlayer((s) => s.video);
+  const findingVideo = usePlayer((s) => s.findingVideo);
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
   const duration = usePlayer((s) => s.duration);
@@ -125,22 +130,32 @@ export function PlayerBar() {
         </div>
 
         <div className="flex items-center justify-end gap-1">
-          <div className="relative" data-sound-toggle>
-            <Ctl label="Sound: equalizer, speed & pitch" on={soundOpen || fxActive} onClick={() => setSoundOpen((o) => !o)}>
-              <SlidersHorizontal className="size-4" />
+          {canWatch(t) && (
+            <Ctl label={video ? "Switch to audio" : findingVideo ? "Cancel video search" : hasVideo(t) ? "Watch video" : "Find music video"}
+              on={!!video} onClick={() => video || findingVideo ? switchToAudio() : void watchVideo(t)}>
+              {findingVideo ? <Loader2 className="size-4 animate-spin" /> : video ? <Music2 className="size-4" /> : <Film className="size-[17px]" />}
             </Ctl>
-            <SoundPanel open={soundOpen} onClose={() => setSoundOpen(false)} />
-          </div>
-          <Ctl label={spatial ? "3D audio on (best with headphones)" : "3D audio"} on={spatial} onClick={toggleSpatial} disabled={radio}>
-            <Orbit className="size-4" />
-          </Ctl>
-          <Ctl label="Lyrics" onClick={() => setNowPlayingOpen(true)} disabled={radio}>
-            {radio ? <Radio className="size-4" /> : <Mic2 className="size-4" />}
-          </Ctl>
-          {PANEL_PAGES.includes(page) && (
-            <Ctl label="Now playing view" on={nowPanel} onClick={() => setSettings({ nowPanel: !nowPanel })}>
-              <PanelRight className="size-4" />
-            </Ctl>
+          )}
+          {!video && (
+            <>
+              <div className="relative" data-sound-toggle>
+                <Ctl label="Sound: equalizer, speed & pitch" on={soundOpen || fxActive} onClick={() => setSoundOpen((o) => !o)}>
+                  <SlidersHorizontal className="size-4" />
+                </Ctl>
+                <SoundPanel open={soundOpen} onClose={() => setSoundOpen(false)} />
+              </div>
+              <Ctl label={spatial ? "3D audio on (best with headphones)" : "3D audio"} on={spatial} onClick={toggleSpatial} disabled={radio}>
+                <Orbit className="size-4" />
+              </Ctl>
+              <Ctl label="Lyrics" onClick={() => setNowPlayingOpen(true)} disabled={radio}>
+                {radio ? <Radio className="size-4" /> : <Mic2 className="size-4" />}
+              </Ctl>
+              {PANEL_PAGES.includes(page) && (
+                <Ctl label="Now playing view" on={nowPanel} onClick={() => setSettings({ nowPanel: !nowPanel })}>
+                  <PanelRight className="size-4" />
+                </Ctl>
+              )}
+            </>
           )}
           <div className="relative">
             <Ctl label="Queue" on={queueOpen} onClick={() => setQueueOpen((o) => !o)}>

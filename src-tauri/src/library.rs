@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use tauri::{AppHandle, Emitter};
 
-pub const AUDIO_EXT: [&str; 8] = ["mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "webm"];
+pub const MEDIA_EXT: [&str; 10] = ["mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "webm", "mp4", "m4v"];
 
 pub fn cover_dir() -> PathBuf {
     paths::data_dir().join("library").join("covers")
@@ -62,13 +62,14 @@ pub fn mime_of(p: &Path) -> &'static str {
         Some("aac") => "audio/aac",
         Some("ogg" | "opus") => "audio/ogg",
         Some("wav") => "audio/wav",
-        Some("webm") => "audio/webm",
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("webm") => "video/webm",
         _ => "application/octet-stream",
     }
 }
 
-fn is_audio(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).is_some_and(|e| AUDIO_EXT.contains(&e.to_lowercase().as_str()))
+fn is_media(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| MEDIA_EXT.contains(&e.to_lowercase().as_str()))
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -77,7 +78,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = entry.path();
         if p.is_dir() {
             walk(&p, out);
-        } else if is_audio(&p) {
+        } else if is_media(&p) {
             out.push(p);
         }
     }
@@ -106,8 +107,11 @@ pub struct Imported {
 }
 
 fn read_one(file: &Path) -> Option<Imported> {
-    let tagged = lofty::read_from_path(file).ok()?;
-    let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
+    let tagged = lofty::read_from_path(file).ok();
+    if tagged.is_none() && !mime_of(file).starts_with("video/") {
+        return None;
+    }
+    let tag = tagged.as_ref().and_then(|t| t.primary_tag().or_else(|| t.first_tag()));
     let get = |f: &dyn Fn(&lofty::tag::Tag) -> Option<String>| tag.and_then(f).filter(|s| !s.trim().is_empty());
     let dir = file.parent().unwrap_or(Path::new("."));
     let album = get(&|t| t.album().map(|s| s.into_owned())).unwrap_or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
@@ -134,7 +138,7 @@ fn read_one(file: &Path) -> Option<Imported> {
     Some(Imported {
         title: get(&|t| t.title().map(|s| s.into_owned())).unwrap_or_else(|| file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()),
         artist: artist.unwrap_or_else(|| album_artist.clone()),
-        duration: tagged.properties().duration().as_secs_f64(),
+        duration: tagged.as_ref().map_or(0.0, |t| t.properties().duration().as_secs_f64()),
         track_no: tag.and_then(|t| t.track()),
         genre: get(&|t| t.genre().map(|s| s.into_owned())),
         src: format!("glint-media://track/{id}"),
@@ -159,7 +163,7 @@ pub fn import(app: &AppHandle, paths: &[PathBuf]) -> Result<Vec<Imported>> {
     for p in paths {
         if p.is_dir() {
             walk(p, &mut files);
-        } else if is_audio(p) {
+        } else if is_media(p) {
             files.push(p.clone());
         }
     }

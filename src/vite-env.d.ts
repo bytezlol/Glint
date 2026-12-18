@@ -27,6 +27,7 @@ interface RemoteTrack {
   duration: number;
   cover: string | null;
   explicit: boolean;
+  musicVideo?: boolean;
   plays: number | null;
 }
 interface RemoteItem {

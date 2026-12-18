@@ -3,12 +3,31 @@ use super::text::{artists_of, only_artists, runs, runs_to_album, runs_to_artists
 use super::thumbnail::cover;
 use super::track::{has_explicit_badge, parse_duration_ms};
 use crate::json::arr;
-use crate::sources::model::{Credit, Track};
+use crate::sources::model::{AudioVariant, Credit, Track};
 use serde_json::Value;
+
+fn variant(row: &Value) -> Option<AudioVariant> {
+    let watch = &row["navigationEndpoint"]["watchEndpoint"];
+    let kind = watch["watchEndpointMusicSupportedConfigs"]["watchEndpointMusicConfig"]["musicVideoType"].as_str()?;
+    matches!(kind, "MUSIC_VIDEO_TYPE_OMV" | "MUSIC_VIDEO_TYPE_UGC").then_some(AudioVariant::MusicVideo)
+}
 
 fn panel(raw: &Value) -> Option<&Value> {
     let p = &raw["playlistPanelVideoRenderer"];
     p.is_object().then_some(p)
+}
+
+#[test]
+fn distinguishes_video_from_audio_in_queue() {
+    let row = |kind: &str| serde_json::json!({
+        "navigationEndpoint": {"watchEndpoint": {"watchEndpointMusicSupportedConfigs": {
+            "watchEndpointMusicConfig": {"musicVideoType": kind}
+        }}}
+    });
+    assert!(matches!(variant(&row("MUSIC_VIDEO_TYPE_OMV")), Some(AudioVariant::MusicVideo)));
+    assert!(matches!(variant(&row("MUSIC_VIDEO_TYPE_UGC")), Some(AudioVariant::MusicVideo)));
+    assert!(variant(&row("MUSIC_VIDEO_TYPE_ATV")).is_none());
+    assert!(variant(&Value::Null).is_none());
 }
 
 #[test]
@@ -68,6 +87,7 @@ pub fn map_queue_track(raw: &Value) -> Option<Track> {
         cover: cover(&r["thumbnail"], false),
         explicit: has_explicit_badge(r),
         plays: plays_of(&by_runs),
+        audio_variant: variant(r),
         id,
         title,
         artists,
@@ -101,6 +121,7 @@ pub fn map_track_details(raw: &Value) -> Option<Track> {
         cover: cover(&r["thumbnail"], false),
         explicit: has_explicit_badge(r),
         plays: plays_of(&by_runs),
+        audio_variant: variant(r),
         id,
         title,
         artists: credited,

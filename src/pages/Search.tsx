@@ -1,4 +1,4 @@
-import { Disc3, LayoutGrid, ListMusic, Loader2, Mic2, MoreVertical, Music2, Pause, Play, Search as SearchIcon, User, UsersRound, X } from "lucide-react";
+import { Disc3, Film, LayoutGrid, ListMusic, Loader2, Mic2, MoreVertical, Music2, Pause, Play, Search as SearchIcon, User, UsersRound, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { Heading, MediaCard, Shelf, TrackTile } from "../components/Shelf";
@@ -17,6 +17,8 @@ import { Badges, Verified } from "../components/Badges";
 import { searchUsers } from "../lib/account";
 import { artistMedia, findArtists } from "../lib/artistCatalog";
 import { useBlocked } from "../lib/blocked";
+import { hasVideo } from "../lib/video";
+import { VideoCards } from "../components/MusicVideo";
 
 export function Search() {
   const source = "all" as const;
@@ -41,6 +43,7 @@ export function Search() {
   const res = useQuery(query && sourcesAvailable() ? `search:${source}:${query}` : null, () => sources.search(query, source));
   const blocked = useBlocked((s) => s.ids);
   const tracks = useMemo(() => (res.data?.tracks ?? []).map(toTrack).filter((t) => !blocked.has(t.id)), [res.data, blocked]);
+  const videos = useMemo(() => tracks.filter(hasVideo), [tracks]);
   const r = res.data;
   const who = query.trim().toLowerCase().replace(/^@/, "");
   const users = useQuery(who ? `users:${who}` : null, () => searchUsers(who)).data ?? [];
@@ -85,8 +88,14 @@ export function Search() {
             <Tabs
               tab={tab}
               onChange={setTab}
-              counts={{ users: users.length, songs: tracks.length, artists: artists.length + (r?.artists.length ?? 0), albums: r?.albums.length ?? 0, playlists: r?.playlists.length ?? 0 }}
+              counts={{ users: users.length, songs: tracks.length, videos: videos.length, artists: artists.length + (r?.artists.length ?? 0), albums: r?.albums.length ?? 0, playlists: r?.playlists.length ?? 0 }}
             />
+            {show("videos") && videos.length > 0 && (
+              <section className="mb-9">
+                <Heading accent="videos">Music</Heading>
+                <VideoCards tracks={tab === "videos" ? videos : videos.slice(0, 8)} grid={tab === "videos"} />
+              </section>
+            )}
             {show("artists") && artists.length > 0 && (
               <Shelf title="Glint artists">
                 {artists.map((a) => (
@@ -238,12 +247,13 @@ function LyricsHero({ matches, query }: { matches: LyricMatch[]; query: string }
   );
 }
 
-type Tab = "all" | "users" | "songs" | "artists" | "albums" | "playlists";
+type Tab = "all" | "users" | "songs" | "videos" | "artists" | "albums" | "playlists";
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "all", label: "All", icon: <LayoutGrid className="size-4" /> },
   { id: "users", label: "Users", icon: <UsersRound className="size-4" /> },
   { id: "songs", label: "Songs", icon: <Music2 className="size-4" /> },
+  { id: "videos", label: "Videos", icon: <Film className="size-4" /> },
   { id: "artists", label: "Artists", icon: <User className="size-4" /> },
   { id: "albums", label: "Albums", icon: <Disc3 className="size-4" /> },
   { id: "playlists", label: "Playlists", icon: <ListMusic className="size-4" /> },

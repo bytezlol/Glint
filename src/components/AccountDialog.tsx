@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, MailCheck, ShieldCheck, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { GlintMark } from "./Logo";
 import { ApiError, emailTwoFactor, forgotPassword, login, register, resendConfirm, signInWith, verifyTwoFactor, type TwoFactor } from "../lib/account";
@@ -15,12 +15,15 @@ const useDialog = create<{ mode: Mode | null; email: string; twofa: TwoFactor | 
 }));
 
 export const openAccount = (mode: Mode = "login") => useDialog.setState({ mode });
-const close = () => useDialog.setState({ mode: null, creds: null });
+const close = () => useDialog.setState({ mode: null, creds: null, twofa: null });
 
-async function finish(creds: { login: string; password: string }) {
-  const twofa = await login(creds.login, creds.password);
+function continueLogin(twofa: TwoFactor | null) {
   if (twofa) useDialog.setState({ mode: "code", twofa, creds: null });
   else close();
+}
+
+async function finish(creds: { login: string; password: string }) {
+  continueLogin(await login(creds.login, creds.password));
 }
 
 function Field({ label, ...rest }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
@@ -159,6 +162,16 @@ function Form({ mode }: { mode: "login" | "register" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<"google" | "discord" | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const stop = useDialog.subscribe((s) => {
+      if (s.mode !== mode) pending.current?.abort();
+    });
+    return () => {
+      stop();
+      pending.current?.abort();
+    };
+  }, [mode]);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({
       ...f,
@@ -180,10 +193,7 @@ function Form({ mode }: { mode: "login" | "register" }) {
       if (creating) {
         const pending = await register({ email: form.email, handle: form.handle, name: form.name || form.handle, password: form.password });
         if (pending) return useDialog.setState({ mode: "sent", email: pending, creds: { login: form.email, password: form.password } });
-      } else {
-        const twofa = await login(form.login, form.password);
-        if (twofa) return useDialog.setState({ mode: "code", twofa });
-      }
+      } else return await finish(form);
       close();
     } catch (err) {
       if (err instanceof ApiError && err.code === "unverified") {
@@ -238,7 +248,7 @@ function Form({ mode }: { mode: "login" | "register" }) {
         </p>
       )}
       <button
-        disabled={busy}
+        disabled={busy || !!waiting}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-bold text-black transition hover:scale-[1.02] disabled:opacity-60"
       >
         {busy && <Loader2 className="size-4 animate-spin" />}
@@ -252,12 +262,18 @@ function Form({ mode }: { mode: "login" | "register" }) {
           <button
             key={p}
             type="button"
-            disabled={!!waiting}
+            disabled={busy || !!waiting}
             onClick={() => {
+              const ctrl = new AbortController();
+              pending.current = ctrl;
+              setError(null);
               setWaiting(p);
-              signInWith(p)
-                .then(close, (e: Error) => setError(e.message))
-                .finally(() => setWaiting(null));
+              signInWith(p, ctrl.signal)
+                .then(continueLogin, (e: Error) => { if (!ctrl.signal.aborted) setError(e.message); })
+                .finally(() => {
+                  pending.current = null;
+                  setWaiting(null);
+                });
             }}
             className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/[0.08] text-sm font-bold transition hover:bg-white/[0.14] disabled:opacity-60"
           >

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>html,body,#player{background:#000;border:0;margin:0;width:100%;height:100%;display:block;overflow:hidden}</style>
+</head>
+<body>
+  <div id="player"></div>
+  <script>
+    window.addEventListener("message", function connect(event) {
+      if (event.source !== parent || !event.ports[0] || !/^[\w-]{11}$/.test(event.data?.id)) return;
+      window.removeEventListener("message", connect);
+      const port = event.ports[0];
+      const { id, start } = event.data;
+      let player;
+      let timer;
+      let ready = false;
+      let levelChanged = 0;
+      let lastLevel;
+      const send = (type, value) => port.postMessage({ type, value });
+      const readLevel = () => {
+        if (performance.now() - levelChanged < 500) return;
+        const volume = player.getVolume();
+        const muted = player.isMuted();
+        if (lastLevel && lastLevel.volume === volume && lastLevel.muted === muted) return;
+        lastLevel = { volume, muted };
+        send("volume", lastLevel);
+      };
+      const time = () => {
+        send("time", [player.getCurrentTime(), player.getDuration()]);
+        readLevel();
+      };
+      const level = v => {
+        levelChanged = performance.now();
+        lastLevel = undefined;
+        if (v > 0) {
+          player.setVolume(Math.max(1, Math.round(v * 100)));
+          player.unMute();
+        } else player.mute();
+      };
+      port.onmessage = ({ data }) => {
+        if (!ready) return;
+        if (data.type === "play") player.playVideo();
+        if (data.type === "pause") player.pauseVideo();
+        if (data.type === "seek") player.seekTo(data.value, true);
+        if (data.type === "volume") level(data.value);
+      };
+      window.onYouTubeIframeAPIReady = () => {
+        player = new YT.Player("player", {
+          width: "100%", height: "100%", videoId: id,
+          playerVars: { playsinline: 1, controls: 1, rel: 0, start: Math.floor(start), origin: location.origin },
+          events: {
+            onReady() {
+              ready = true;
+              send("ready");
+            },
+            onStateChange({ data }) {
+              clearInterval(timer);
+              if (!ready) return;
+              if (data === 1 || data === 2 || data === 0) time();
+              if (data === 1) timer = setInterval(time, 200);
+              if (data === 2) timer = setInterval(readLevel, 750);
+              if (data === 1 || data === 2 || data === 3 || data === 0) send("state", data);
+            },
+            onPlaybackQualityChange: e => send("quality", e.data),
+            onAutoplayBlocked: () => send("blocked"),
+            onError: e => send("error", e.data)
+          }
+        });
+      };
+      const api = document.createElement("script");
+      api.src = "https://www.youtube.com/iframe_api";
+      api.onerror = () => send("error", -1);
+      document.head.appendChild(api);
+      window.addEventListener("pagehide", () => {
+        clearInterval(timer);
+        port.close();
+        player?.destroy();
+      }, { once: true });
+    });
+  </script>
+</body>
+</html>

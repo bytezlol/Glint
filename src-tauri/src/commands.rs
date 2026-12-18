@@ -37,7 +37,7 @@ pub async fn library_import(app: AppHandle, mode: String) -> Result<serde_json::
         "folder" => dialog.set_title("Add a music folder").pick_folders(move |p| {
             let _ = tx.send(p.unwrap_or_default());
         }),
-        _ => dialog.set_title("Add music files").add_filter("Audio", &library::AUDIO_EXT).pick_files(move |p| {
+        _ => dialog.set_title("Add music or videos").add_filter("Music and videos", &library::MEDIA_EXT).pick_files(move |p| {
             let _ = tx.send(p.unwrap_or_default());
         }),
     }

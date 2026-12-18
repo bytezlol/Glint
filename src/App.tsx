@@ -1,5 +1,6 @@
 import { MotionConfig } from "framer-motion";
 import { PageTransition } from "./components/Transitions";
+import { MusicVideo } from "./components/MusicVideo";
 import { ArtworkWarmup } from "./components/ArtworkWarmup";
 import { PANEL_PAGES } from "./components/PlayerBar";
 import { useEffect } from "react";
@@ -34,6 +35,8 @@ import { startStats } from "./lib/stats";
 
 function DesktopApp() {
   const route = useSettings((s) => s.route);
+  const video = usePlayer((s) => s.video);
+  const home = route.page === "home" && !video;
   const hasTrack = usePlayer((s) => s.index >= 0);
   const nowPanel = useSettings((s) => s.nowPanel);
   const sidebar = useSettings((s) => s.sidebar);
@@ -60,7 +63,7 @@ function DesktopApp() {
         setVolume(usePlayer.getState().volume + (e.key === "ArrowUp" ? step : -step));
       } else if (e.key.toLowerCase() === "m" && !modKey(e)) toggleMute();
       else if (e.key.toLowerCase() === "q" && !modKey(e)) window.dispatchEvent(new Event("glint-toggle-queue"));
-      else if (e.key.toLowerCase() === "f" && !modKey(e)) setNowPlayingOpen(!usePlayer.getState().nowPlayingOpen);
+      else if (e.key.toLowerCase() === "f" && !modKey(e) && !usePlayer.getState().video) setNowPlayingOpen(!usePlayer.getState().nowPlayingOpen);
     };
     const onMenu = (e: MouseEvent) => !(e.target as HTMLElement).closest?.("input, textarea, [contenteditable=true]") && e.preventDefault();
     window.addEventListener("keydown", onKey);
@@ -86,26 +89,29 @@ function DesktopApp() {
   const key = `${route.page}:${"id" in route ? route.id : ""}`;
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-bg">
-      <ThemeLayer />
+      {!video && <ThemeLayer />}
       <ArtworkWarmup />
       {route.page !== "home" && (
         <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(255,255,255,0.045),transparent)]" />
       )}
-      <div className={route.page === "home" ? "absolute inset-x-0 top-0 z-40" : "relative z-40"}>
+      <div className={home ? "absolute inset-x-0 top-0 z-40" : "relative z-40"}>
         <TitleBar />
       </div>
       <div className="flex min-h-0 flex-1">
-        {sidebar && (
-          <div className={route.page === "home" ? "flex pt-16" : "flex"}>
+        {sidebar && !video && (
+          <div className={home ? "flex pt-16" : "flex"}>
             <Sidebar />
           </div>
         )}
         <main className="relative min-w-0 flex-1 overflow-hidden">
-          <PageTransition page={key}>
-            <Page route={route} />
-          </PageTransition>
+          <div hidden={!!video}>
+            <PageTransition page={key}>
+              <Page route={route} />
+            </PageTransition>
+          </div>
+          {video && <MusicVideo key={video.id} track={video} />}
         </main>
-        {hasTrack && nowPanel && PANEL_PAGES.includes(route.page) && <NowPanel />}
+        {hasTrack && !video && nowPanel && PANEL_PAGES.includes(route.page) && <NowPanel />}
       </div>
       {hasTrack && <PlayerBar />}
       <Toasts />

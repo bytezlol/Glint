@@ -3,6 +3,7 @@ import {
   BookmarkCheck,
   Disc3,
   FolderOpen,
+  Film,
   Heart,
   HeartOff,
   Link2,
@@ -31,7 +32,8 @@ import { menuPoint, type MenuItem } from "../components/ContextMenu";
 import { openSaveSheetAt } from "../components/SaveSheet";
 import { editPlaylist } from "../components/PlaylistEditor";
 import { useLibrary } from "./library";
-import { addToQueue, playNext, playSong, playTracks } from "./player";
+import { addToQueue, playNext, playSong, playTracks, watchVideo } from "./player";
+import { canWatch, hasVideo } from "./video";
 import { go, useSettings } from "./settings";
 import { sharePlaylist, shareTrack, useShareDialog } from "./share";
 import type { Track } from "./types";
@@ -54,6 +56,7 @@ export function trackMenu(t: Track, ctx: { playlistId?: string } = {}): MenuItem
     },
   ];
   if (ctx.playlistId) items.push({ label: "Remove from this playlist", icon: <ListMinus />, run: () => lib.removeFromPlaylist(ctx.playlistId!, t.id) });
+  if (canWatch(t)) items.push({ label: hasVideo(t) ? "Watch video" : "Find music video", icon: <Film />, run: () => void watchVideo(t) });
   if (t.kind !== "radio")
     items.push({
       label: liked ? "Remove from Liked songs" : "Save to Liked songs",

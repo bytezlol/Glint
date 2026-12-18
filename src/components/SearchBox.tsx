@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Loader2, Mic2, Play, Search, X } from "lucide-react";
+import { ArrowRight, Film, Loader2, Mic2, Play, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { modKey } from "../platform/os";
@@ -8,7 +8,8 @@ import { Explicit } from "./Shelf";
 import { useSettings } from "../lib/settings";
 import { sources, sourcesAvailable, toTrack, useQuery, useSlowLoading, warmSearch } from "../lib/sources";
 import { openRef, refOf } from "../lib/collections";
-import { playSong } from "../lib/player";
+import { playSong, watchVideo } from "../lib/player";
+import { canWatch, hasVideo } from "../lib/video";
 import { rememberPick, useRememberSearch } from "../lib/searches";
 import { isImportLink, openImport } from "./Import";
 
@@ -94,6 +95,7 @@ export function SearchBox({ variant = "bar", autoFocus }: { variant?: "hero" | "
   useRememberSearch(query);
   const res = useQuery(query.length > 1 && sourcesAvailable() ? `search:${source}:${query}` : null, () => sources.search(query, source));
   const r = res.data;
+  const videoSearch = /\b(video|mv)\b/i.test(query);
   const slow = useSlowLoading(res.loading);
 
   type Row = { key: string; run(): void };
@@ -113,11 +115,18 @@ export function SearchBox({ variant = "bar", autoFocus }: { variant?: "hero" | "
       ...tracks
         .filter((t) => !lyricIds.has(t.id))
         .slice(0, 5)
-        .map((t) => ({ key: `t:${t.id}`, run: () => (rememberPick(t), playSong(t)) })),
+        .map((t) => ({
+          key: `t:${t.id}`,
+          run: () => {
+            rememberPick(t);
+            if (videoSearch && canWatch(t) && hasVideo(t)) void watchVideo(t);
+            else playSong(t);
+          },
+        })),
       ...r.artists.slice(0, 3).map((a) => ({ key: `a:${a.id}`, run: () => openRef(refOf(a)) })),
       ...r.albums.slice(0, 2).map((a) => ({ key: `b:${a.id}`, run: () => openRef(refOf(a)) })),
     ];
-  }, [r]);
+  }, [r, videoSearch]);
   useEffect(() => setSel(0), [r]);
 
   const submit = () => {
@@ -244,6 +253,7 @@ export function SearchBox({ variant = "bar", autoFocus }: { variant?: "hero" | "
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{t.title}</p>
                     <p className="flex items-center truncate text-xs text-muted">
+                      {videoSearch && t.musicVideo && <span className="mr-2 inline-flex items-center gap-1 font-bold text-accent"><Film className="size-3.5" /> Video</span>}
                       {t.explicit && <Explicit />}
                       <span className="truncate">{t.artist}</span>
                     </p>

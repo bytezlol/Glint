@@ -211,7 +211,18 @@ function spread(text: string, duration: number): Lyrics {
   return { synced: true, lines, estimated: true };
 }
 
-export function useLyrics(t: Track | null) {
+export function activeLyric(lines: Line[], time: number) {
+  let low = 0;
+  let high = lines.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (lines[mid].time <= time) low = mid + 1;
+    else high = mid;
+  }
+  return low - 1;
+}
+
+export function useLyrics(t: Track | null, refineTiming = true) {
   const online = useSettings((s) => s.onlineLyrics);
   const [state, setState] = useState<{ id: string | null; lyrics: Lyrics; loading: boolean }>({ id: null, lyrics: null, loading: false });
   const id = t && t.kind !== "radio" ? t.id : null;
@@ -227,7 +238,7 @@ export function useLyrics(t: Track | null) {
     let alive = true;
 
     const refine = (l: Lyrics) => {
-      if (!l?.synced || !l.shift || l.aligned !== undefined || t.kind !== "youtube" || !online) return;
+      if (!refineTiming || !l?.synced || !l.shift || l.aligned !== undefined || t.kind !== "youtube" || !online) return;
       const shift = l.shift;
       const { title, artist } = lookupName(t);
       const song = l.lines.map((x) => ({ ...x, time: x.time - shift }));
@@ -265,6 +276,6 @@ export function useLyrics(t: Track | null) {
     return () => {
       alive = false;
     };
-  }, [id, online, reload]);
+  }, [id, online, reload, refineTiming]);
   return state;
 }
