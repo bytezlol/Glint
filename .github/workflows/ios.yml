@@ -42,7 +42,7 @@ jobs:
           cp "$ipa" "Glint_${version}_unsigned.ipa"
           ls -la Glint_*.ipa
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Glint-iOS
           path: Glint_*_unsigned.ipa
